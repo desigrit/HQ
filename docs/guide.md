@@ -64,6 +64,8 @@ Tap the light name, switch or background to turn a favorite on or off. Swipe any
 
 In **Settings > Devices**, enter the local address for one metering plug. Add credentials if required, then tap **Test and save**. HQ reads generation 1 meter 0 or newer switch 0 over the LAN. The graph fills as the app collects readings and keeps a rolling hour in memory. Drag to inspect a reading. Release to return to live watts. Missing readings leave gaps.
 
+The edge starts glowing above 400 W. It stays gold through 500 W, blends into orange at 700 W and reaches red at 900 W. The tip of the graph follows the same colors. The yellow **Live** dot stays steady. Turn off **Settings > Display > Animations** to keep the colors still.
+
 ### Now playing
 
 Start media in Spotify, a browser, Media Player or another player that publishes a Windows media session. Windows picks between simultaneous players. Artwork, seeking, skipping and play controls follow the capabilities the player reports.

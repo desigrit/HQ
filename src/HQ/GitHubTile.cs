@@ -12,7 +12,7 @@ internal sealed partial class MainWindow
     BuildMonitor? _builds;
     string? _githubError;
 
-    void SystemMotionChanged(UISettings sender, object args) => Post(() => GitHubTile());
+    void SystemMotionChanged(UISettings sender, object args) => Post(RefreshCardMotion);
 
     void StopBranchFlow()
     {
@@ -100,7 +100,7 @@ internal sealed partial class MainWindow
         int rows = Math.Max(1, Math.Min(count, data.Runs.Length));
         double rowH = Math.Clamp((b.Height - 176d) / rows, 46, 54);
         double top = 57;
-        bool animate = Motion && (App.Testing || _systemUi.AnimationsEnabled) && _draft == null &&
+        bool animate = CardMotion && _draft == null &&
             AppWindow.IsVisible && _githubError == null;
         if (animate && (data.Runs.Any(run => run.Building) || finished != null))
         {

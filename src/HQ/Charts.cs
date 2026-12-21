@@ -17,6 +17,9 @@ internal sealed partial class MainWindow
     TextBlock? _readingTime, _rateUnit;
     Ellipse? _powerLive;
     Canvas? _powerPlot;
+    readonly Grid _powerLayers = new();
+    PowerEdge? _powerEdge;
+    PowerInk? _powerInk;
     Border? _cursor;
     DateTimeOffset _lastMetrics;
     static string Percent(double d) => double.IsFinite(d) ? $"{d:0}%" : "N/A";
@@ -231,7 +234,8 @@ internal sealed partial class MainWindow
         }
     }
 
-    static void Draw(Canvas plot, IEnumerable<Point> points, string color, bool dash = false, bool curve = false, bool shade = true)
+    static void Draw(Canvas plot, IEnumerable<Point> points, string color, bool dash = false, bool curve = false, bool shade = true,
+        LinearGradientBrush? stroke = null, LinearGradientBrush? wash = null)
     {
         var geometry = new PathGeometry(); var area = new PathGeometry();
         PathFigure? edge = null, fill = null; Point last = default;
@@ -261,15 +265,18 @@ internal sealed partial class MainWindow
         End();
         if (!dash && shade)
         {
-            var wash = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
-            wash.GradientStops.Add(new GradientStop { Color = Brush("23" + color).Color, Offset = 0 });
-            wash.GradientStops.Add(new GradientStop { Color = Brush("02" + color).Color, Offset = 1 });
+            if (wash == null)
+            {
+                wash = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
+                wash.GradientStops.Add(new GradientStop { Color = Brush("23" + color).Color, Offset = 0 });
+                wash.GradientStops.Add(new GradientStop { Color = Brush("02" + color).Color, Offset = 1 });
+            }
             plot.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = area, Fill = wash, IsHitTestVisible = false });
         }
         var line = new Microsoft.UI.Xaml.Shapes.Path
         {
             Data = geometry,
-            Stroke = Brush(color),
+            Stroke = stroke == null ? Brush(color) : stroke,
             StrokeThickness = dash ? 1.5 : curve ? 1.8 : 2,
             StrokeLineJoin = PenLineJoin.Round,
             StrokeStartLineCap = PenLineCap.Round,
@@ -280,36 +287,80 @@ internal sealed partial class MainWindow
         plot.Children.Add(line);
     }
 
+    // Tint the end of the graph, leaving older readings and the Live indicator alone.
+    sealed class PowerInk
+    {
+        readonly Color _base = Brush(Dark ? "DCDFE6" : "414752").Color;
+        readonly GradientStop _middle = new() { Offset = .6 }, _end = new() { Offset = 1 }, _top = new();
+        public readonly LinearGradientBrush Line = new() { StartPoint = new(.589,0), EndPoint = new(1,0) };
+        public readonly LinearGradientBrush Wash = new() { StartPoint = new(0,0), EndPoint = new(0,1) };
+        public readonly SolidColorBrush Marker = new(), Center = new();
+
+        public PowerInk()
+        {
+            Line.GradientStops.Add(new GradientStop { Color = _base });
+            Line.GradientStops.Add(_middle);
+            Line.GradientStops.Add(_end);
+            Wash.GradientStops.Add(_top);
+            Wash.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(0, _base.R, _base.G, _base.B) });
+            Apply(PowerTone.At(0));
+        }
+
+        public void Apply(PowerTone tone)
+        {
+            var c = tone.Edge;
+            double k = tone.Strength;
+            _middle.Color = PowerTone.Mix(_base, c, k * .08);
+            _end.Color = PowerTone.Mix(_base, c, k * .55);
+            double warm = k * .056, opacity = warm + .13 * (1 - warm);
+            var wash = PowerTone.Mix(_base, c, warm / opacity);
+            _top.Color = Color.FromArgb((byte)Math.Round(opacity * 255), wash.R, wash.G, wash.B);
+            Marker.Color = c;
+            Center.Color = PowerTone.Mix(c, tone.Highlight, k * .36);
+        }
+    }
+
+    void StopPowerEdge()
+    {
+        _powerEdge?.Dispose();
+        _powerEdge = null;
+    }
+
     void PowerTile()
     {
-        var c = _panels[3]; c.Children.Clear(); _watt = null; _inspecting = null; _powerPlot = null;
-        if (!_boxes.TryGetValue(3, out var b)) return;
+        var c = _panels[Layout.Shelly]; c.Children.Clear(); _watt = null; _inspecting = null; _powerPlot = null; _powerInk = null;
+        if (!_boxes.TryGetValue(Layout.Shelly, out var b)) { StopPowerEdge(); return; }
         double w = b.Width, h = b.Height;
         c.Heading(Mark.Plug, "Shelly plug", w, 115);
         if (_prefs.Plug.Length == 0)
         {
+            StopPowerEdge();
             Empty(c, b, "Connect your smart plug", "Set up Shelly", 3, "\uE945");
             return;
         }
-        double top = h > 400 ? 208 : 142;
-        var reading = c.Label("", 24, 52, w - 48, top - 65, h > 400 ? Math.Min(108, (w - 116) / 3.5) : w < 430 ? 56 : 68, Ink, true).Type(600, -35).Tabular();
+        double top = h > 400 ? 184 : 118;
+        double size = h > 400 ? Math.Min(108, (w - 116) / 3.5) : w < 430 ? 56 : 70;
+        var reading = c.Label("", 22, 51, w - 46, h > 400 ? 143 : 77, size, Ink, true).Type(600, -7).Tabular();
         _watt = new Microsoft.UI.Xaml.Documents.Run { Text = "..." };
         reading.Inlines.Add(_watt);
-        reading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  W", FontSize = h > 400 ? 49 : 30, FontWeight = new() { Weight = 500 }, CharacterSpacing = -40, Foreground = Brush(Muted) });
+        reading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "\u2004W", FontSize = Math.Min(49, size / 2),
+            FontWeight = new() { Weight = 500 }, CharacterSpacing = -22, Foreground = Brush(Muted) });
         _readingTime = c.Label("", w - 142, 13, 118, 40, 18, Muted, false, TextAlignment.Right);
         _powerLive = c.At(new Ellipse { Fill = Brush(Accent) }, w - 71, 30, 8, 8);
         var history = c.At(Btn("Power history", End, bg: Clear, iconOnly: true), 24, top, w - 48, h - top - 48);
         AutomationProperties.SetHelpText(history, "Use Left and Right to move by a minute. Press Enter to return to live power.");
         _powerPlot = c.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 24, top, w - 48, h - top - 48);
+        _powerInk = new PowerInk();
         ToolTipService.SetToolTip(_powerPlot, "Drag to inspect a reading");
         _cursor = c.At(Round(Muted, 1), 0, top, 1.5, h - top - 48);
         _cursor.IsHitTestVisible = false; _cursor.Show(false);
-        c.Label("1 hour ago", 24, h - 47, 142, 34, 18, Muted);
-        c.Label("Now", w - 102, h - 47, 76, 34, 18, Muted, false, TextAlignment.Right);
+        double axis = w < 430 ? 18 : 20;
+        c.Label("1 hour ago", 24, h - 48, 142, 34, axis, Muted);
+        c.Label("Now", w - 100, h - 48, 76, 34, axis, Muted, false, TextAlignment.Right);
         void Inspect(double x)
         {
-            x = Math.Clamp(x, 0, _powerPlot.Width);
-            _inspecting = DateTimeOffset.Now.AddHours(x / _powerPlot.Width - 1);
+            x = Math.Clamp(x, 6, _powerPlot.Width - 6);
+            _inspecting = DateTimeOffset.Now.AddHours((x - 6) / (_powerPlot.Width - 12) - 1);
             _cursor.Show(true); Canvas.SetLeft(_cursor, 24 + x); PowerNumber();
         }
         void End() { _inspecting = null; _cursor?.Show(false); PowerNumber(); }
@@ -318,7 +369,7 @@ internal sealed partial class MainWindow
             if (e.Key is not (VirtualKey.Left or VirtualKey.Right)) return;
             var offset = (DateTimeOffset.Now - (_inspecting ?? DateTimeOffset.Now)).TotalMinutes;
             offset += e.Key == VirtualKey.Left ? 1 : -1;
-            if (offset < .1) End(); else Inspect(_powerPlot.Width * (1 - offset / 60));
+            if (offset < .1) End(); else Inspect(6 + (_powerPlot.Width - 12) * (1 - offset / 60));
             e.Handled = true;
         };
         history.LostFocus += (_, _) => End();
@@ -335,7 +386,7 @@ internal sealed partial class MainWindow
         var sample = _inspecting is { } time ? _history.Inspect(time) : _history.Samples.LastOrDefault();
         _watt.Text = sample != null && double.IsFinite(sample.Watts) ?
             sample.Watts >= 1000 ? $"{sample.Watts:0}" : $"{sample.Watts:0.#}" : "···";
-        bool live = _inspecting == null && _powerMessage.Length == 0 && sample != null;
+        bool live = _inspecting == null && _powerMessage.Length == 0 && sample != null && double.IsFinite(sample.Watts);
         _powerLive!.Show(live);
         _readingTime!.Text = _inspecting?.ToString("t") ?? (live ? "Live" : _powerMessage.Length == 0 ? "Connecting" :
             _lastGood == default ? "Offline" : $"Last {_lastGood:t}");
@@ -344,19 +395,38 @@ internal sealed partial class MainWindow
     void UpdatePower()
     {
         PowerNumber();
-        if (_powerPlot == null) return;
+        if (_powerPlot == null || _powerInk == null) return;
         var graph = _powerPlot;
         graph.Children.Clear();
         var now = DateTimeOffset.Now;
-        var samples = _history.Plot(now, graph.Width).ToArray();
-        double max = Math.Max(1, samples.Select(p => p.Watts).Where(double.IsFinite).DefaultIfEmpty().Max() * 1.05);
-        Draw(graph, samples.Select(p => new Point(graph.Width * (1 - (now - p.At).TotalHours),
-            graph.Height - 3 - p.Watts / max * (graph.Height - 6))), Dark ? "DBDEE5" : "414752");
-        if (samples.LastOrDefault() is { } last && double.IsFinite(last.Watts))
+        var samples = _history.Plot(now, graph.Width - 12).ToArray();
+        // The display buckets are averages. Drive the tip and edge from the exact live sample.
+        var latest = _history.Samples.LastOrDefault();
+        bool live = latest != null && double.IsFinite(latest.Watts) && _powerMessage.Length == 0 &&
+            samples.Length > 0 && samples[^1].At == latest.At;
+        if (live) samples[^1] = latest!;
+        double max = Math.Max(1000, samples.Select(p => p.Watts).Where(double.IsFinite).DefaultIfEmpty().Max());
+        Point PlotPoint(Reading p) => new(6 + (graph.Width - 12) * (1 - (now - p.At).TotalHours),
+            graph.Height - 5 - Math.Max(0, p.Watts) / max * (graph.Height - 10));
+        Draw(graph, samples.Select(PlotPoint), Dark ? "DCDFE6" : "414752", stroke: _powerInk.Line, wash: _powerInk.Wash);
+        if (!live || _draft != null || !AppWindow.IsVisible || _closed)
         {
-            var point = graph.At(new Ellipse { Fill = Brush(Accent) },
-                graph.Width * (1 - (now - last.At).TotalHours) - 6, graph.Height - 9 - last.Watts / max * (graph.Height - 6), 12, 12);
-            point.IsHitTestVisible = false;
+            StopPowerEdge();
+            _powerInk.Apply(PowerTone.At(0));
+            return;
         }
+        Point end = PlotPoint(latest!);
+        graph.At(new Ellipse { Fill = _powerInk.Marker, IsHitTestVisible = false }, end.X-5.75, end.Y-5.75, 11.5, 11.5);
+        graph.At(new Ellipse { Fill = _powerInk.Center, IsHitTestVisible = false }, end.X-4.6, end.Y-4.6, 9.2, 9.2);
+        bool animate = CardMotion;
+        if (latest!.Watts <= PowerTone.Start && (_powerEdge == null || !animate))
+        {
+            StopPowerEdge();
+            _powerInk.Apply(PowerTone.At(0));
+            return;
+        }
+        var marker = new Vector2((float)(Canvas.GetLeft(graph)+end.X), (float)(Canvas.GetTop(graph)+end.Y));
+        _powerEdge ??= new PowerEdge(_powerLayers, tone => _powerInk?.Apply(tone), StopPowerEdge);
+        _powerEdge.Update(_boxes[Layout.Shelly], marker, latest.Watts, animate);
     }
 }

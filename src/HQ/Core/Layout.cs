@@ -10,7 +10,7 @@ public readonly record struct Box(int X, int Y, int Width, int Height)
 public static class Layout
 {
     public static readonly string[] Titles = ["Live captions", "Home", "Now playing", "Shelly plug", "Weather", "System info", "GitHub"];
-    public const int Count = 7, GitHub = 6, StripControls = 202;
+    public const int Count = 7, Shelly = 3, GitHub = 6, StripControls = 202;
     public const int DimmerExpansion = 348;
     public static string Time(DateTime now) => now.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
     public static int Mask(Tile[] tiles) => Enumerable.Range(0, Count).Sum(i => tiles[i].Enabled ? 1 << i : 0);
