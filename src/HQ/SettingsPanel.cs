@@ -8,8 +8,8 @@ internal sealed partial class MainWindow
     int _page, _searchId;
     StackPanel? _options;
     UIElement? _shade;
-    const int CaptionPage = 5;
-    static readonly string[] Pages = ["Tiles", "Lights", "Weather", "Devices", "Display", "Captions"];
+    const int CaptionPage = 5, AzurePage = 6;
+    static readonly string[] Pages = ["Tiles", "Lights", "Weather", "Devices", "Display", "Captions", "Azure"];
     ModelStatus[] _modelInfo = [];
     bool _readingCatalog, _catalogFailed;
     string? _shownDevice;
@@ -87,7 +87,7 @@ internal sealed partial class MainWindow
         {
             int index = i;
             var tab = panel.At(Btn(Pages[i], () => { if (index != _page) Settings(index); },
-                size: 20, bg: page == i ? Ink : Clear, color: page == i ? Bg : Muted), 21 + 123 * i, 90, 121, 53);
+                size: 20, bg: page == i ? Ink : Clear, color: page == i ? Bg : Muted), 20 + 106 * i, 90, 104, 53);
             AutomationProperties.SetItemStatus(tab, page == i ? "Selected" : "");
         }
         _options = new StackPanel { Spacing = 10, Padding = new(0, 4, 0, 24) };
@@ -100,6 +100,7 @@ internal sealed partial class MainWindow
             case 3: DeviceSettings(); break;
             case 4: DisplaySettings(); break;
             case CaptionPage: CaptionSettings(); break;
+            case AzurePage: AzureSettings(); break;
         }
         if (open && Motion)
         {
@@ -139,6 +140,7 @@ internal sealed partial class MainWindow
                 if (t.Enabled && i == 4) Wake(_weatherSignal);
                 if (t.Enabled && i == 2) WakeMedia();
                 if (t.Enabled && i == Layout.GitHub) Wake(_gitSignal);
+                if (i == Layout.Azure) AzureVisibility(t.Enabled);
                 Relayout(); Save(); Settings(0);
             }
             row.At(Switch("Show " + Layout.Titles[i], t.Enabled, Toggle), 0, 0, 74, 64);

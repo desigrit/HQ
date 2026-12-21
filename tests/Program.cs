@@ -127,11 +127,14 @@ Assert(prefs.CanUseModel("base") && !prefs.CanUseModel("large-v3"), "v1 approval
 prefs.ApprovedModels.Add("small");
 Assert(prefs.CanUseModel("small") && !prefs.CanUseModel("medium"), "separate model permission");
 var full = Layout.Arrange(prefs.Tiles);
+Assert(full.Count == 8 && full.Values.All(b => b.Width == 459 && b.Height == 302), "eight equal cards");
+prefs.Tiles[Layout.Azure].Enabled = false;
+full = Layout.Arrange(prefs.Tiles);
 Assert(full.Count == 7 && full[6].Width >= 345 && full[5].Height >= 244, "seven-card layout");
 var legacy = new Preferences { Tiles = prefs.Tiles[..6].Select((t,i) => t with {Position=5-i}).ToArray(), Source = 2, Theme = ThemeMode.Dark };
 legacy.Tiles[5].W = 740; legacy.Tiles[5].SetW = 63;
 Preferences.Normalize(legacy);
-Assert(legacy.Tiles.Length == 7 && Layout.Order(legacy.Tiles).SequenceEqual(new[] {5,4,3,2,1,0,6}) &&
+Assert(legacy.Tiles.Length == 8 && Layout.Order(legacy.Tiles).SequenceEqual(new[] {5,4,3,2,1,0,6,7}) &&
     legacy.Tiles[5].W == 740 && legacy.Tiles[6].Enabled && legacy.Theme == ThemeMode.Dark && legacy.Source == 2, "v1.4 settings upgrade");
 prefs.Tiles[6].Enabled = false;
 var grid = Layout.Arrange(prefs.Tiles);
@@ -148,6 +151,7 @@ Assert(!prefs.Tiles[5].Manual && Layout.Arrange(prefs.Tiles).SequenceEqual(grid)
 
 // Changing the height of a tile should never change the height of a sibling in its row.
 var independent = new Preferences().Tiles;
+independent[Layout.Azure].Enabled = false;
 independent[6].Enabled = false;
 Layout.Resize(independent, 1, true, 350);
 var taller = Layout.Arrange(independent);
@@ -259,6 +263,7 @@ for (int mask = 1; mask < (1 << Layout.Count); mask++)
     }
 }
 var duplicate = new Preferences().Tiles;
+duplicate[Layout.Azure].Enabled = false;
 duplicate[6].Enabled = false;
 foreach (var tile in duplicate) tile.Position = 2;
 Assert(Layout.Arrange(duplicate).SequenceEqual(grid) && Layout.Swap(duplicate, 0, 5) && Layout.Order(duplicate)[0] == 5, "heal invalid saved positions");
@@ -331,7 +336,8 @@ var weather = Forecast.Parse("""{"current":{"temperature_2m":12.1,"time":"2026-1
 Assert(weather.Hours[0].High == 9 && weather.Days[0].High == 14 && weather.Hours.Length == 4 && weather.Days.Length == 4, "forecast past midnight");
 string[] players = ["A", "B"];
 Assert(Media.Choose(players, "A", null, x => x == "B") == "B" && Media.Choose(players, "B", "A", _ => true) == "B" && Media.Choose(players, null, "B", _ => false) == "B", "player precedence");
-Console.WriteLine($"Passed {checks} checks, including 12,800 layout combinations.");
+await AzureBillingTests.Verify(Assert);
+Console.WriteLine($"Passed {checks} checks, including {(1 << Layout.Count) * 100:N0} layout combinations.");
 if (args.Contains("--ci-sensors") && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
 {
     string secret = Guid.NewGuid().ToString("N");
