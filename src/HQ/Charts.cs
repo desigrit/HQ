@@ -150,7 +150,7 @@ internal sealed partial class MainWindow
         {
             Data = geometry,
             Stroke = Brush(color),
-            StrokeThickness = dash ? 1.55 : 2,
+            StrokeThickness = dash ? 1.6 : 2,
             StrokeLineJoin = PenLineJoin.Round,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
@@ -208,19 +208,9 @@ internal sealed partial class MainWindow
         var graph = _powerPlot;
         graph.Children.Clear();
         var now = DateTimeOffset.Now;
-        var buckets = new Dictionary<int, (double Sum, int Count)>();
-        DateTimeOffset? prev = null;
-        // One point per pixel column keeps the cost bounded as the hour fills.
-        foreach (var p in _history.Samples)
-        {
-            int col = (int)Math.Round(graph.Width * (1 - (now - p.At).TotalHours));
-            if (col < 0 || col > graph.Width) continue;
-            if (prev != null && (p.At - prev.Value).TotalSeconds > 8) buckets[col - 1] = (double.NaN, 1);
-            var cell = buckets.GetValueOrDefault(col);
-            buckets[col] = (cell.Sum + p.Watts, cell.Count + 1); prev = p.At;
-        }
-        var samples = buckets.OrderBy(k => k.Key).Select(k => new Point(k.Key, k.Value.Sum / k.Value.Count)).ToArray();
-        double max = Math.Max(1, samples.Select(p => p.Y).Where(double.IsFinite).DefaultIfEmpty().Max() * 1.05);
-        Draw(graph, samples.Select(p => new Point(p.X, graph.Height - 3 - p.Y / max * (graph.Height - 6))), Teal);
+        var samples = _history.Plot(now, graph.Width).ToArray();
+        double max = Math.Max(1, samples.Select(p => p.Watts).Where(double.IsFinite).DefaultIfEmpty().Max() * 1.05);
+        Draw(graph, samples.Select(p => new Point(graph.Width * (1 - (now - p.At).TotalHours),
+            graph.Height - 3 - p.Watts / max * (graph.Height - 6))), Teal);
     }
 }

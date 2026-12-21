@@ -70,6 +70,33 @@ public sealed class History
         var nearest = _points.MinBy(p => Math.Abs((stamp - p.At).TotalSeconds));
         return nearest != null && Math.Abs((nearest.At - stamp).TotalSeconds) < 5 ? nearest : null;
     }
+
+    // Anchor the display averages to the clock so old data slides without changing shape.
+    // Inspection always reads the unmodified samples above.
+    public IEnumerable<Reading> Plot(DateTimeOffset now, double width)
+    {
+        long span = TimeSpan.FromSeconds(Math.Ceiling(3600 * 3 / Math.Max(1, width))).Ticks;
+        long current = -1;
+        int count = 0;
+        double sum = 0;
+        DateTimeOffset last = default;
+        foreach (var sample in _points)
+        {
+            if (now - sample.At > TimeSpan.FromHours(1) || sample.At > now) continue;
+            long group = sample.At.UtcTicks / span;
+            bool missing = !double.IsFinite(sample.Watts);
+            bool gap = count > 0 && (sample.At - last).TotalSeconds > 8;
+            if (count > 0 && (missing || gap || current != group))
+            {
+                yield return new(last, sum / count);
+                count = 0; sum = 0;
+            }
+            if (missing || gap) yield return new(sample.At, double.NaN);
+            if (missing) continue;
+            last = sample.At; current = group; count++; sum += sample.Watts;
+        }
+        if (count > 0) yield return new(last, sum / count);
+    }
 }
 
 public record Light(string Key, string Name, bool On, int? Level, bool Color);

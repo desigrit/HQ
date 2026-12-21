@@ -76,7 +76,7 @@ internal sealed partial class MainWindow : Window
             _frames[i].Named(Layout.Titles[i]);
             _board.Children.Add(_frames[i]);
         }
-        _screen = new Viewbox { Stretch = Stretch.Uniform, Child = _stage };
+        _screen = new Viewbox { Stretch = App.Testing ? Stretch.None : Stretch.Uniform, Child = _stage };
         _root = new Grid { Children = { _screen } };
         _stage.At(_toast, 440, 605, 1040, 80); _toast.Show(false); Canvas.SetZIndex(_toast, 100);
         Content = _root;
@@ -187,6 +187,7 @@ internal sealed partial class MainWindow : Window
         var edit = ActionIcon(editing ? "Save tile sizes" : "Edit tile sizes", editing ? "\uE74E" : "\uE70F",
             () => { if (_draft != null) FinishEdit(true); else BeginEdit(); }, 28, editing ? Accent : Clear, editing ? Black : Ink);
         edit.IsEnabled = !Listening && Tiles.Count(t => t.Enabled) > 1;
+        edit.Opacity = edit.IsEnabled ? 1 : .4;
         c.At(edit, 1650, (h - 64) / 2, 64, 64);
         c.At(Btn("Settings", () => Settings(0), "\uE713", 25, Clear), 1726, (h - 64) / 2, 176, 64).IsEnabled = !editing;
     }

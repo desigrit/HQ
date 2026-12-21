@@ -162,6 +162,7 @@ internal sealed partial class MainWindow
         {
             double d = side == 0 ? (wide ? 75 : 64) : 58;
             var button = c.At(ActionIcon(name, glyph, () => _ = SendMedia(action), side == 0 ? 31 : 26, side == 0 ? Ink : Clear, side == 0 ? Bg : Ink), mid + side * delta - d / 2, ty - d / 2, d, d);
+            button.CornerRadius = new(d / 2);
             button.IsEnabled = allowed;
         }
         TransportButton("Previous", "\uE892", -1, t.Previous, Transport.Previous);

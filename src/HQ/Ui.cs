@@ -128,8 +128,16 @@ internal static class Ui
     public static void Restyle(Button b, string background, string text)
     {
         b.Background = Brush(background);
-        b.Resources["ButtonBackgroundPointerOver"] = Brush(background == Clear ? Pad : background);
-        b.Resources["ButtonBackgroundPressed"] = Brush(background == Clear ? Pad : background);
+        var surface = Brush(background == Clear ? Pad : background).Color;
+        var ink = Brush(text).Color;
+        SolidColorBrush Blend(double amount)
+        {
+            byte Mix(byte a, byte z) => (byte)Math.Round(a + (z - a) * amount);
+            return new(Color.FromArgb(255, Mix(surface.R, ink.R), Mix(surface.G, ink.G), Mix(surface.B, ink.B)));
+        }
+        b.Resources["ButtonBackgroundPointerOver"] = Blend(.055);
+        b.Resources["ButtonBackgroundPressed"] = Blend(.14);
+        if (background == Clear) b.Resources["ButtonBackgroundDisabled"] = Brush(Clear);
         if (b.Content is StackPanel stack)
             foreach (var child in stack.Children)
             {

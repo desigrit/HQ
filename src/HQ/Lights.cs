@@ -72,7 +72,7 @@ internal sealed partial class MainWindow
         if (wide) row.At(Icon("\uE706", 20, Ink), trackX + 14, dy - 15, 24, 30);
         var pct = row.Label("", pctX, dy - 15, 56, 30, font, Ink, true);
         bool hasPalette = light.Color || _home.Scenes.Any(s => s.Group == light.Key);
-        double paintX = pctX + (wide ? 68 : 57);
+        double paintX = pctX + (wide ? 58 : 51);
         var paint = row.At(Icon("\uE790", font, Ink), paintX - 11, dy - 15, 22, 30);
         paint.Show(hasPalette);
         double railX = w - (wide ? 59 : 74);

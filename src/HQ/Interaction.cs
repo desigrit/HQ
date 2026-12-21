@@ -171,11 +171,12 @@ internal sealed partial class MainWindow
         credit.Children.Add(Text("powered by", 17, Muted)); credit.Children.Add(Text("Sunno", 17, SunnoText, true));
         c.At(new Grid { Children = { credit } }, start + 1, y + 34, 181, 25);
         if (Listening) return;
-        double size = narrow ? 54 : Math.Min(width - 286, 230);
+        double size = narrow ? 117 : Math.Min(width - 286, 230);
         var choose = Btn("Choose speech model", () => { _modelRequest = false; CaptionsTile(); Settings(CaptionPage); }, bg: Clear);
         var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        if (!narrow) stack.Children.Add(Text(model.Title, width < 520 ? 17 : 19, SunnoText, true));
-        stack.Children.Add(Icon(narrow ? "\uE9E9" : "\uE70D", narrow ? 21 : 15, SunnoText));
+        string name = narrow ? model.Title.Replace("Whisper ", "").Replace("Distil Large v3", "Distil v3") : model.Title;
+        stack.Children.Add(Text(name, width < 520 ? 17 : 19, SunnoText, true));
+        stack.Children.Add(Icon("\uE70D", 15, SunnoText));
         choose.Content = stack;
         ToolTipService.SetToolTip(choose, "Speech model · " + model.Title);
         c.At(choose, width - size - 13, y + 4, size, 54);

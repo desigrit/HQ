@@ -302,7 +302,7 @@ internal sealed partial class MainWindow
         head.Label("powered by Sunno", 400, 0, 303, 45, 19, SunnoText, true, TextAlignment.Right);
         Hint(Listening ? "Changes apply the next time you tap Listen." :
             _readingCatalog ? "Checking downloads and estimating caption delay on this PC." :
-            "Choose a model. Listen asks before downloading it to this PC.");
+            "Tap Listen to download your choice and start captioning.");
         foreach (var model in SpeechModels.All)
         {
             var info = _modelInfo.FirstOrDefault(s => s.Id == model.Id);
