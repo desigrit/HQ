@@ -14,17 +14,21 @@ The portable build targets Windows 10 version 2004 or newer and Windows 11. It i
 
 ## Everyday use
 
+### Theme
+
+In **Settings > Display**, choose **Light** or **Dark** to give HQ its own theme. Choose **System** to follow the Windows app theme. The dashboard and Settings update immediately, and HQ remembers your choice the next time you open it. System is the default.
+
 ### Live Captions
 
 Open **Settings > Captions** to choose a speech model. The picker shows estimated delay, download size and Sunno’s recommendation for this PC. HQ remembers the choice and asks before downloading a new model. A change during listening takes effect the next time you tap **Listen**.
 
 Whisper Base is the lightweight default. Try **Whisper Small** for a step up in accuracy, **Distil Large v3** for English, or **Whisper Large v3** for multilingual speech and varied accents. Larger models use more memory and can take longer to keep up. **Zipformer** streams English captions.
 
+HQ runs Sunno’s caption engine in a background process. On supported NVIDIA PCs it can reuse the GPU libraries downloaded by Sunno after verifying them against the bundled version. **Settings > Captions** shows the expected device and delay for each model. While listening, **In use** identifies the active model and its actual device, including any fallback to CPU.
+
 Microphone uses your Windows input, PC audio follows playback and Both uses the two default devices. Choose a source before or during listening. HQ remembers the choice.
 
 **Stop** ends capture, clears text immediately and restores the dashboard. Nothing is recorded. The speech model stays loaded for five idle minutes so a quick restart skips loading. If capture is unavailable, check Windows audio devices and microphone access for desktop apps.
-
-The dashboard follows the Windows theme. Sunno’s speech model picker lives in Settings.
 
 ### System tray
 

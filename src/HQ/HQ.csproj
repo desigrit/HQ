@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -25,6 +25,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.8249"/>
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0"/>
     <None Include="../../engine/hq_speech.py" Link="backend/hq_speech.py" CopyToOutputDirectory="PreserveNewest"/>
+    <None Include="../../engine/hq_gpu.py" Link="backend/hq_gpu.py" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="HQ.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

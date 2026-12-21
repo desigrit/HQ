@@ -40,6 +40,10 @@ for (int mask = 0; mask < 64; mask++)
         }
     }
 var prefs = new Preferences();
+Assert(JsonSerializer.Deserialize<Preferences>("{}")!.Theme == ThemeMode.System, "existing settings follow Windows");
+foreach (var mode in Enum.GetValues<ThemeMode>())
+    Assert(JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(new Preferences { Theme = mode }))!.Theme == mode,
+        "theme round trip");
 Assert(SpeechModels.All.Select(m => m.Id).SequenceEqual(new[] { "large-v3", "distil-large-v3", "medium", "small", "base", "stream-en" }), "x64 catalog");
 Assert(SpeechModels.All.Select(m => m.Id).Distinct().Count() == SpeechModels.All.Length, "unique model identifiers");
 Assert(SpeechModels.Find("unknown").Id == "base", "unrecognized model");
@@ -129,10 +133,13 @@ using (var client = new Speech(deferred.Enqueue))
 }
 var now = DateTimeOffset.UtcNow;
 int session = c.Start();
+Assert(c.Apply(session, "device", 0, "cuda") && c.Device == "cuda" && c.Lines.Length == 0, "GPU status stays out of captions");
+Assert(c.Apply(session, "device", 0, "cpu") && c.Device == "cpu", "CPU fallback status");
 c.Apply(session, "partial", 0, "Start");
 c.Apply(session, "final", 0, "Started");
 Assert(!c.Apply(session, "partial", 0, "late") && c.Lines.Single() == "Started", "replace interim words");
 c.Stop(now);
+Assert(c.Device == null && !c.Apply(session, "device", 0, "cuda"), "discard late device status");
 Assert(!c.Live && c.Lines.Length == 0 && c.Expiry == now.AddMinutes(5), "clear on stop");
 c.Start();
 Assert(c.Expiry == null && !c.Apply(session, "final", 1, "late"), "ignore stale session and timer");
@@ -177,6 +184,10 @@ if (args.Contains("--ci-sensors") && Environment.GetEnvironmentVariable("GITHUB_
     Assert(loaded.Model == "small" && loaded.CanUseModel("small") && !loaded.CanUseModel("medium"), "model selection and approval survive restart");
     Assert(loaded.Tiles[4].Manual && Layout.Arrange(loaded.Tiles)[4].Width == 708
         && loaded.Pins.Single() == "lights/1" && loaded.Source == 2, "preferences survive restart");
+    roundTrip.Theme = (ThemeMode)99;
+    roundTrip.Save();
+    var repaired = Preferences.Read();
+    Assert(repaired.Theme == ThemeMode.System && repaired.Source == 2, "unknown theme keeps other settings");
     using var monitor = new Sampler();
     monitor.Read(); Thread.Sleep(1100);
     var reading = monitor.Read();

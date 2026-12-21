@@ -36,7 +36,7 @@ public partial class App : Application
 
 internal sealed partial class MainWindow : Window
 {
-    readonly Preferences _prefs = App.Testing ? new() : Preferences.Read();
+    readonly Preferences _prefs = App.Testing && !VerifyThemeRestart ? new() : Preferences.Read();
     readonly Canvas _stage = new() { Width = 1920, Height = 720 };
     readonly Canvas _board = new() { Width = 1920, Height = 720 };
     readonly Canvas _bar = new();
@@ -79,7 +79,7 @@ internal sealed partial class MainWindow : Window
             _board.Children.Add(_frames[i]);
         }
         _screen = new Viewbox { Stretch = App.Testing ? Stretch.None : Stretch.Uniform, Child = _stage };
-        _root = new Grid { Children = { _screen } };
+        _root = new Grid { RequestedTheme = WindowTheme(_prefs.Theme), Children = { _screen } };
         _stage.At(_toast, 440, 605, 1040, 80); _toast.Show(false); Canvas.SetZIndex(_toast, 100);
         Content = _root;
         _root.KeyDown += OnKey;
@@ -152,6 +152,24 @@ internal sealed partial class MainWindow : Window
         else return;
         e.Handled = true;
     }
+    static ElementTheme WindowTheme(ThemeMode mode) => mode switch
+    {
+        ThemeMode.Light => ElementTheme.Light,
+        ThemeMode.Dark => ElementTheme.Dark,
+        _ => ElementTheme.Default
+    };
+
+    void ChooseTheme(ThemeMode mode)
+    {
+        if (_prefs.Theme == mode) return;
+        _prefs.Theme = mode;
+        Save();
+        var current = _settings;
+        _root.RequestedTheme = WindowTheme(mode);
+        // Choosing a fixed theme matching Windows can leave ActualTheme unchanged.
+        if (current != null && current == _settings) Settings(_page);
+    }
+
     void Theme()
     {
         Dark = _root.ActualTheme == ElementTheme.Dark;

@@ -8,7 +8,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 out, sys.stdout = sys.stdout, sys.stderr
-from server import cuda_setup, hardware, models
+from hq_gpu import acceleration_cache
+
+# Sunno registers CUDA when its server package is first imported. Resolve the
+# device there too, then return to HQ's private data folder before any writes.
+with acceleration_cache(ROOT / "server" / "cuda_manifest.json"):
+    from server import cuda_setup, hardware
+    DEVICE = hardware.resolve_device()
+
+from server import models
 from server.engine import create_engine
 from server.pipeline import CaptionPipeline, SessionController
 from server.config import Settings
@@ -27,13 +35,13 @@ def choices():
 
 
 def catalog():
-    device = hardware.resolve_device()
     eligible = [m["id"] for m in choices()]
-    recommended = hardware.default_model(eligible, device)
+    recommended = hardware.default_model(eligible, DEVICE)
     for entry in choices():
         key = entry["id"]
+        device = DEVICE if models.uses_cuda(key) else "cpu"
         yield dict(id=key, ready=models.is_available(key).available,
-                   recommended=key == recommended, lag=hardware.estimated_lag_ms(key, device))
+                   device=device, recommended=key == recommended, lag=hardware.estimated_lag_ms(key, device))
 
 
 def control():
@@ -82,7 +90,7 @@ def load(model_id=DEFAULT_MODEL):
 
         models.download(model_id, progress)
     status(f"Preparing {name}")
-    device = hardware.resolve_device() if models.uses_cuda(model_id) else "cpu"
+    device = DEVICE if models.uses_cuda(model_id) else "cpu"
     config = Settings(model_size=model_id, language=None, device=device,
                       compute_type=hardware.compute_type_for(device),
                       enable_speakers=False, speaker_labels=False, use_context_prompt=False)
@@ -100,6 +108,7 @@ def load(model_id=DEFAULT_MODEL):
 
 def run(cmd, controller, config, engine):
     number = cmd["session"]
+    send(number, "device", config.device)
 
     def emit(e):
         kind = e.get("type")

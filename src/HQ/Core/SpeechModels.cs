@@ -5,7 +5,7 @@ public sealed record SpeechModel(string Id, string Title, int SizeMb, string Det
     public string Size => SizeMb < 1000 ? $"{SizeMb} MB" : $"{SizeMb / 1000d:0.##} GB";
 }
 
-public sealed record ModelStatus(string Id, bool Ready, bool Recommended, int Lag);
+public sealed record ModelStatus(string Id, bool Ready, bool Recommended, int Lag, string Device);
 
 // Mirror the stable entries in Sunno's pinned catalog. Keep choices available before Python starts.
 public static class SpeechModels

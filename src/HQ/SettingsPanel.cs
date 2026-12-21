@@ -12,6 +12,7 @@ internal sealed partial class MainWindow
     static readonly string[] Pages = ["Tiles", "Lights", "Weather", "Devices", "Display", "Captions"];
     ModelStatus[] _modelInfo = [];
     bool _readingCatalog, _catalogFailed;
+    string? _shownDevice;
     TextBlock? _previewLabel;
 
     void HideSettings()
@@ -300,7 +301,9 @@ internal sealed partial class MainWindow
         head.At(SunnoMark(), 0, 2, 41, 41);
         head.Label("Speech model", 53, 0, 305, 45, 26, Ink, true);
         head.Label("powered by Sunno", 400, 0, 303, 45, 19, SunnoText, true, TextAlignment.Right);
-        Hint(Listening ? "Changes apply the next time you tap Listen." :
+        _shownDevice = _speech.Buffer.Device;
+        string active = _shownDevice switch { "cuda" => "Running on GPU. ", "cpu" => "Running on CPU. ", _ => "" };
+        Hint(Listening ? active + "Changes apply the next time you tap Listen." :
             _readingCatalog ? "Checking downloads and estimating caption delay on this PC." :
             "Tap Listen to download your choice and start captioning.");
         foreach (var model in SpeechModels.All)
@@ -327,7 +330,12 @@ internal sealed partial class MainWindow
             var size = info?.Ready == true ? "Downloaded" : model.Size;
             cell.Label(size, 510, info == null ? 16 : 4, 176, 32, 20, info?.Ready == true ? SunnoText : Ink, true, TextAlignment.Right);
             if (info != null)
-                cell.Label($"~{Math.Max(.1, info.Lag / 1000d):0.0} s delay", 517, 34, 169, 26, 17, Muted, false, TextAlignment.Right);
+            {
+                var actual = _speech.CurrentModel == model.Id ? _shownDevice : null;
+                string device = (actual ?? info.Device) == "cuda" ? "GPU" : "CPU";
+                string label = actual != null ? $"{device}  ·  In use" : $"{device}  ·  ~{Math.Max(.1, info.Lag / 1000d):0.0} s delay";
+                cell.Label(label, 488, 34, 198, 26, 17, Muted, false, TextAlignment.Right);
+            }
             btn.Content = cell; btn.CornerRadius = new(17);
             btn.Named($"{model.Title}, {size}" + (selected ? ", selected" : ""));
             row.At(btn, 0, 0, 706, 65);
@@ -338,6 +346,24 @@ internal sealed partial class MainWindow
 
     void DisplaySettings()
     {
+        var heading = Row(42);
+        heading.Label("Theme", 3, 0, 180, 42, 25, Ink, true);
+        heading.Label("System follows Windows", 200, 0, 490, 42, 19, Muted, false, TextAlignment.Right);
+        var themes = Row(70);
+        themes.At(Round(Pad, 35), 0, 0, 695, 70);
+        (ThemeMode Mode, string Icon)[] choices =
+            [(ThemeMode.Light, "\uE706"), (ThemeMode.Dark, "\uE708"), (ThemeMode.System, "\uE7F8")];
+        for (int i = 0; i < choices.Length; i++)
+        {
+            var (mode, glyph) = choices[i];
+            bool selected = _prefs.Theme == mode;
+            var button = Btn(mode.ToString(), () => ChooseTheme(mode), glyph, 22,
+                selected ? Ink : Pad, selected ? Bg : Ink);
+            button.CornerRadius = new(30);
+            button.Named($"{mode} theme" + (selected ? ", selected" : ""));
+            themes.At(button, 5 + 229 * i, 5, 227, 60);
+        }
+
         Hint("Companion display", true);
         Hint("Choose a display to fill its screen. HQ remembers your selection.");
         int n = 1;
