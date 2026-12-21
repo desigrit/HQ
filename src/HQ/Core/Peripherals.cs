@@ -12,7 +12,10 @@ internal static class Peripherals
     public static async Task<Output[]> Outputs()
     {
         var endpoints = await DeviceInformation.FindAllAsync(MediaDevice.GetAudioRenderSelector());
-        string active = MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default);
+        if (endpoints.Count == 0) return [];
+        string active;
+        try { active = MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default); }
+        catch (COMException) { active = ""; }
         return endpoints.Where(e => e.IsEnabled && !string.IsNullOrEmpty(e.Name))
             .Select(e => new Output(e.Id, e.Name, e.Id.Equals(active, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(e => e.Active).ThenBy(e => e.Name).ToArray();
@@ -24,7 +27,7 @@ internal static class Peripherals
         int start = path.IndexOf("{0.0.0.", StringComparison.OrdinalIgnoreCase);
         int brace = start < 0 ? -1 : path.IndexOf("}.{", start, StringComparison.Ordinal);
         if (brace < 0 || brace + 40 > path.Length ||
-            !Guid.TryParseExact(path.AsSpan(brace + 2,38), "B", out _))
+            !Guid.TryParseExact(path.AsSpan(brace + 2, 38), "B", out _))
             throw new ArgumentException("Unknown playback device format.");
         return path[start..(brace + 40)];
     }
@@ -64,21 +67,21 @@ internal static class Peripherals
     internal static int? Percent(object? raw) => raw != null && int.TryParse(raw.ToString(), out var n) && n is >= 0 and <= 100 ? n : null;
     internal static Charge[] Unique(IEnumerable<Charge> devices) => devices
         .Where(d => d.Level is >= 0 and <= 100 && !string.IsNullOrWhiteSpace(d.Name))
-        .GroupBy(d => d.Id,StringComparer.OrdinalIgnoreCase).Select(g => g.MinBy(d => d.Level)!)
+        .GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.MinBy(d => d.Level)!)
         .OrderBy(d => d.Level).ThenBy(d => d.Name).ToArray();
 
     public static async Task<Charge[]> Batteries()
     {
         // Some drivers publish charge on the device container, others only on a child Bluetooth node.
         var found = new List<Charge>();
-        var containers = new Dictionary<string,(string Name,bool Connected)>(StringComparer.OrdinalIgnoreCase);
-        static string Key(string value) => value.Trim('{','}');
+        var containers = new Dictionary<string, (string Name, bool Connected)>(StringComparer.OrdinalIgnoreCase);
+        static string Key(string value) => value.Trim('{', '}');
         static object? Property(DeviceInformation d, string name) => d.Properties.TryGetValue(name, out var v) ? v : null;
         void Add(DeviceInformation d, string id, string name)
         {
             if (string.IsNullOrEmpty(id) || id.Equals("00000000-0000-0000-ffff-ffffffffffff", StringComparison.OrdinalIgnoreCase)) return;
             int? level = Percent(Property(d, Bluetooth)) ?? Percent(Property(d, Battery));
-            if (level.HasValue) found.Add(new(id,name,level.Value));
+            if (level.HasValue) found.Add(new(id, name, level.Value));
         }
         try
         {
@@ -86,21 +89,21 @@ internal static class Peripherals
             foreach (var d in all)
             {
                 string id = Key(d.Id);
-                bool online = Property(d,Connected) is not false;
-                containers[id] = (d.Name,online);
-                if (online) Add(d,id,d.Name);
+                bool online = Property(d, Connected) is not false;
+                containers[id] = (d.Name, online);
+                if (online) Add(d, id, d.Name);
             }
         }
         catch (Exception e) when (e is COMException or ArgumentException or UnauthorizedAccessException) { }
         try
         {
             var devices = await DeviceInformation.FindAllAsync("System.Devices.Present:=System.StructuredQueryType.Boolean#True",
-                [Container,Battery,Bluetooth], DeviceInformationKind.Device);
+                [Container, Battery, Bluetooth], DeviceInformationKind.Device);
             foreach (var d in devices)
             {
-                string id = Key(Property(d,Container)?.ToString() ?? d.Id);
-                if (containers.TryGetValue(id,out var parent) && !parent.Connected) continue;
-                Add(d,id,string.IsNullOrWhiteSpace(parent.Name) ? d.Name : parent.Name);
+                string id = Key(Property(d, Container)?.ToString() ?? d.Id);
+                if (containers.TryGetValue(id, out var parent) && !parent.Connected) continue;
+                Add(d, id, string.IsNullOrWhiteSpace(parent.Name) ? d.Name : parent.Name);
             }
         }
         catch (Exception e) when (found.Count > 0 && e is COMException or ArgumentException or UnauthorizedAccessException) { }

@@ -8,6 +8,16 @@ if (args.Contains("--speech-lifetime"))
     return;
 }
 
+if (args.Contains("--github-read"))
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+    var result = await new GitHub().Read("desigrit/HQ", timeout.Token);
+    if (result.User.Calendar.Length < 350 || result.Runs.Length == 0 || result.Partial)
+        throw new InvalidDataException("Incomplete GitHub data");
+    Console.WriteLine($"Verified {result.User.Calendar.Length} calendar days and {result.Runs.Length} build results.");
+    return;
+}
+
 int checks = 0;
 void Assert(bool valid, string label)
 {
@@ -315,4 +325,10 @@ if (args.Contains("--ci-sensors") && Environment.GetEnvironmentVariable("GITHUB_
     var reading = monitor.Read();
     Assert(reading.Cpu is >= 0 and <= 100, "system measurement");
     Console.WriteLine(reading);
+    var peripherals = await Peripherals.Batteries().WaitAsync(TimeSpan.FromSeconds(15));
+    Assert(peripherals.All(d => d.Level is >= 0 and <= 100), "Windows battery queries");
+    var speakers = await Peripherals.Outputs().WaitAsync(TimeSpan.FromSeconds(15));
+    foreach (var endpoint in speakers)
+        Assert(Peripherals.EndpointId(endpoint.Id).StartsWith("{0.0.0."), "Windows playback endpoint");
+    Console.WriteLine($"Windows reported {peripherals.Length} batteries and {speakers.Length} playback endpoints.");
 }

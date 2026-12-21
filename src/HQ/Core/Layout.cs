@@ -69,7 +69,7 @@ public static class Layout
         // Keep the original six-card proportions when GitHub is hidden.
         int baseline = (mask & (1 << GitHub)) == 0 ? 63 : allMask;
         if (origin == 0) origin = baseline;
-        if (mask != baseline)
+        if (mask != baseline || (origin != baseline && (origin & baseline) == origin))
         {
             var all = Solve(tiles, baseline, false, null);
             area = Enumerable.Range(0, Count).Select(i => (double)all.GetValueOrDefault(i).Area).ToArray();

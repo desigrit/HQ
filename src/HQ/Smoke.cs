@@ -72,14 +72,14 @@ internal sealed partial class MainWindow
             }
             await Capture("first-run");
             CheckHeaders();
-            _outputs = [new("speaker","Speakers",true),new("head","Headphones",false)];
-            _charges = [new("mouse","Mouse",32), new("keyboard","Keyboard",75), new("head","Headphones",91)];
+            _outputs = [new("speaker", "Speakers", true), new("head", "Headphones", false)];
+            _charges = [new("mouse", "Mouse", 32), new("keyboard", "Keyboard", 75), new("head", "Headphones", 91)];
             var today = DateOnly.FromDateTime(DateTime.Now);
             var rng = new Random(33);
-            _builds = new(new("desigrit",["desigrit/HQ"],Enumerable.Range(0,365).Select(i =>
-                new Contribution(today.AddDays(i-364), rng.Next(4)==0?0:rng.Next(1,22))).ToArray()),
+            _builds = new(new("desigrit", ["desigrit/HQ"], Enumerable.Range(0, 365).Select(i =>
+                new Contribution(today.AddDays(i - 364), rng.Next(4) == 0 ? 0 : rng.Next(1, 22))).ToArray()),
                 [new("desigrit/HQ",1,"Windows","main","in_progress",DateTimeOffset.Now),
-                 new("desigrit/Sunno",2,"Release","main","success",DateTimeOffset.Now)],false);
+                 new("desigrit/Sunno",2,"Release","main","success",DateTimeOffset.Now)], false);
             await Press(_panels[0], "Listen");
             if (!_modelRequest || Listening) throw new Exception("First Listen needs approval");
             await Press(_panels[0], "Cancel");
@@ -111,11 +111,12 @@ internal sealed partial class MainWindow
             _activeScenes["groups/2"] = "Dusk";
             _track = new("Spotify", "Daylight", "Alma Vale", null, true, 123, 236, true, true, true, true);
             _trackUpdated = DateTimeOffset.UtcNow;
-            var sampleTime=DateTimeOffset.UtcNow;
+            var sampleTime = DateTimeOffset.UtcNow;
             for (int i = 0; i < 62; i++)
                 _metrics.Add(new(39 + 12 * Math.Sin(i * .64), 42 + 15 * Math.Sin(i * .41), 7.5 + .65 * Math.Sin(i * .34),
-                    28 + 19 * Math.Sin(i * .56), 10 + 4 * Math.Sin(i * .5), "demo"){At=sampleTime.AddSeconds(i-61)});
-            _metrics[^1] = new(45, 39, 7.5, 23.6, 11, "demo"){At=sampleTime};
+                    28 + 19 * Math.Sin(i * .56), 10 + 4 * Math.Sin(i * .5), "demo")
+                { At = sampleTime.AddSeconds(i - 61) });
+            _metrics[^1] = new(45, 39, 7.5, 23.6, 11, "demo") { At = sampleTime };
             int[] hour = [123,128,113,121,122,142,143,171,173,168,159,254,503,589,567,601,612,584,617,622,602,562,603,640,611,641,667,578,608,602,610,
                 230,181,182,173,171,170,174,173,207,201,197,222,211,228,247,265,291,545,562,669,661,753,784,745,702,672,669,665,685,684];
             var captureTime = DateTimeOffset.Now;
@@ -133,23 +134,23 @@ internal sealed partial class MainWindow
             if (_time == null || !(_time.Text.EndsWith(" AM") || _time.Text.EndsWith(" PM")) ||
                 _time.TextAlignment != TextAlignment.Center || _date?.TextAlignment != TextAlignment.Center)
                 throw new Exception("Clock and date");
-            if (_numbers[2]?.Text!="7.5 G" || _plots[1]!=null || _plots[0]==null || _plots[2]==null ||
-                _numbers.Any(t=>t==null || t.IsTextTrimmed)) throw new Exception("Shared timeline values");
-            await Press(_panels[5],"Show 60 seconds of history");
-            if (_prefs.MeterSeconds!=60) throw new Exception("Graph range");
+            if (_numbers[2]?.Text != "7.5 G" || _plots[1] != null || _plots[0] == null || _plots[2] == null ||
+                _numbers.Any(t => t == null || t.IsTextTrimmed)) throw new Exception("Shared timeline values");
+            await Press(_panels[5], "Show 60 seconds of history");
+            if (_prefs.MeterSeconds != 60) throw new Exception("Graph range");
             await Capture("minute");
-            await Press(_panels[5],"Show 30 seconds of history");
-            if (_prefs.MeterSeconds!=30) throw new Exception("Graph range restore");
-            await Press(_quickControls!,"Audio output");
+            await Press(_panels[5], "Show 30 seconds of history");
+            if (_prefs.MeterSeconds != 30) throw new Exception("Graph range restore");
+            await Press(_quickControls!, "Audio output");
             await Capture("audio-output");
-            var choices=(StackPanel)_quickPanel!.Children.OfType<ScrollViewer>().Single().Content;
+            var choices = (StackPanel)_quickPanel!.Children.OfType<ScrollViewer>().Single().Content;
             await InvokeButton(choices.Children.OfType<Button>().Last());
-            if (!_outputs[1].Active || _quickPanel!=null) throw new Exception("Output switch");
-            await Press(_quickControls!,"Peripheral batteries");
+            if (!_outputs[1].Active || _quickPanel != null) throw new Exception("Output switch");
+            await Press(_quickControls!, "Peripheral batteries");
             await Capture("battery-levels");
-            if (_quickPanel==null || _showAudio || !AutomationProperties.GetItemStatus(_chargeButton!).Contains("32%"))
+            if (_quickPanel == null || _showAudio || !AutomationProperties.GetItemStatus(_chargeButton!).Contains("32%"))
                 throw new Exception("Peripheral charge menu");
-            await Press(_quickControls!,"Peripheral batteries");
+            await Press(_quickControls!, "Peripheral batteries");
             await Press(_panels[0], "Listen");
             if (!Listening || !_compact || _speech.Buffer.Lines.Length != 2) throw new Exception("Listen");
             await Capture("listening");
@@ -166,7 +167,7 @@ internal sealed partial class MainWindow
             await Capture("lamp-motion", 0);
             await Press(_panels[0], "Stop");
             if (_speech.Buffer.Lines.Length > 0 || _compact) throw new Exception("Stop");
-            Tiles[6].Enabled=false; Relayout(false);
+            Tiles[6].Enabled = false; Relayout(false);
             await Press(_bar, "Edit layout");
             var balanced = _boxes;
             Layout.Resize(Tiles, 1, true, 360); PreviewResize();
@@ -232,17 +233,23 @@ internal sealed partial class MainWindow
             Relayout(false);
             await Capture("dark");
             CheckHeaders();
-            if (Bg!="000000" || _boxes.Count!=7 || _panels[6].Children.OfType<Button>().Count()!=2)
+            if (Bg != "000000" || _boxes.Count != 7 || _panels[6].Children.OfType<Button>().Count() != 2)
                 throw new Exception("Black dashboard or builds");
-            await Press(_quickControls!,"Peripheral batteries"); await Capture("dark-batteries");
+            await Press(_quickControls!, "Peripheral batteries"); await Capture("dark-batteries");
             CloseQuickPanel();
-            await Press(_quickControls!,"Audio output"); await Capture("dark-audio");
+            await Press(_quickControls!, "Audio output"); await Capture("dark-audio");
             CloseQuickPanel();
-            await Press(_panels[5],"Show 60 seconds of history");
-            await Press(_panels[0],"Listen"); await Capture("seven-listening");
+            await Press(_panels[5], "Show 60 seconds of history");
+            await Press(_panels[0], "Listen"); await Capture("seven-listening");
             if (_boxes[5].X + _boxes[5].Width >= Canvas.GetLeft(_quickControls!)) throw new Exception("Quick controls overlap");
-            await Press(_panels[0],"Stop");
-            Tiles[6].Enabled=false;
+            await Press(_panels[0], "Stop");
+            Layout.Resize(Tiles, 6, false, 345);
+            Layout.Resize(Tiles, 6, true, Layout.MinHeight);
+            Relayout(false); await Capture("compact-github");
+            if (_panels[6].Children.OfType<Button>().Count() != 1 || _boxes[6].Height != Layout.MinHeight)
+                throw new Exception("Compact GitHub layout");
+            Tiles[6].Preset(1);
+            Tiles[6].Enabled = false;
             // Exercise the former size breakpoint and the minimum width side by side.
             Layout.Resize(Tiles, 1, false, 447);
             Layout.Resize(Tiles, 2, false, 448);
@@ -250,7 +257,18 @@ internal sealed partial class MainWindow
             Relayout(false);
             await Capture("mixed-headers");
             CheckHeaders();
-            if (_numbers.Any(t=>t==null || t.IsTextTrimmed)) throw new Exception("Clipped narrow readings");
+            if (_plots[2]!.Width < 300) throw new Exception("Narrow network graph should use the whole row");
+            if (_numbers.Any(t => t == null || t.IsTextTrimmed)) throw new Exception("Clipped narrow readings");
+            var enabledMeters = _prefs.Meters;
+            for (int mask = 1; mask < 8; mask++)
+            {
+                _prefs.Meters = [(mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0];
+                MetersTile();
+                if ((_plots[0] != null) != ((mask & 3) != 0) || (_plots[2] != null) != _prefs.Meters[2] ||
+                    _plots.OfType<Canvas>().Any(p => p.Height <= 0 || p.Width <= 0))
+                    throw new Exception("Meter visibility and layout");
+            }
+            _prefs.Meters = enabledMeters;
             foreach (var tile in Tiles) tile.Preset(1);
             Relayout(false);
             await Press(_bar, "Dim HQ");
@@ -346,7 +364,7 @@ internal sealed partial class MainWindow
             var lamp = _panels[1].Children.OfType<Border>().Single();
             if (lamp.Width > 286 || lamp.Height > 109) throw new Exception("Single favorite grew beyond its maximum size");
             await Capture("one-light");
-            Tiles[6].Enabled=true; Relayout(false);
+            Tiles[6].Enabled = true; Relayout(false);
             await Press(_bar, "Dim HQ");
             _brightnessSlider!.Value = 48;
             await Press(_bar, "Dim HQ");

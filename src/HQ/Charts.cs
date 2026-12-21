@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
     {
         if (!dashed) c.At(Round(color, 1.5), x, mid - 1.5, width, 3);
         else for (int k = 0; k < 4; k++)
-            c.At(Round(color, .8), x + k * (width + 2) / 4, mid - 1.5, (width - 6) / 4, 3);
+                c.At(Round(color, .8), x + k * (width + 2) / 4, mid - 1.5, (width - 6) / 4, 3);
     }
 
     void SharedTimeline(Canvas c, Box b)
@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
         bool narrow = b.Width < 445;
         double margin = narrow ? 18 : 24, width = b.Width - 2 * margin;
         bool net = _prefs.Meters[2];
-        int[] series = _prefs.Meters[0] ? _prefs.Meters[1] ? [0,1,2] : [0] : _prefs.Meters[1] ? [1,2] : [];
+        int[] series = _prefs.Meters[0] ? _prefs.Meters[1] ? [0, 1, 2] : [0] : _prefs.Meters[1] ? [1, 2] : [];
         double bottom = b.Height - 18;
         if (series.Length > 0)
         {
@@ -82,24 +82,24 @@ internal sealed partial class MainWindow
                 double span = (id == 2 ? 2.93 : 2.55) * number;
                 double offset = mark + 7 + title + 5;
                 bool stacked = narrow;
-                double used = stacked ? Math.Max(span,offset-7) : offset+span;
-                double left = margin + n * cell + (series.Length == 1 ? 0 : (cell-used)*n/(series.Length-1));
+                double used = stacked ? Math.Max(span, offset - 7) : offset + span;
+                double left = margin + n * cell + (series.Length == 1 ? 0 : (cell - used) * n / (series.Length - 1));
                 double lineH = stacked ? 22 : legend;
-                TraceKey(c, left, y+lineH/2+1, mark, colors[id], id==2);
-                c.Label(titles[id],left+mark+7, y, title+3, lineH, size, colors[id],true);
-                _numbers[id] = c.Label("...",left+(stacked?0:offset),y+(stacked?22:0),span,
-                    stacked?30:legend,number,Ink,true).Tabular();
+                TraceKey(c, left, y + lineH / 2 + 1, mark, colors[id], id == 2);
+                c.Label(titles[id], left + mark + 7, y, title + 3, lineH, size, colors[id], true);
+                _numbers[id] = c.Label("...", left + (stacked ? 0 : offset), y + (stacked ? 22 : 0), span,
+                    stacked ? 30 : legend, number, Ink, true).Tabular();
             }
-            double split = net ? bottom - Math.Clamp(b.Height * .225, 54, 100) : bottom;
+            double split = net ? bottom - Math.Clamp(b.Height * .225, narrow ? 64 : 54, 100) : bottom;
             double plotY = y + legend + 5;
             // CPU and GPU share a single percentage axis. Memory is plotted as a fraction of installed VRAM.
-            _plots[0] = c.At(new Canvas(), margin, plotY, width, split-plotY-8);
+            _plots[0] = c.At(new Canvas(), margin, plotY, width, split - plotY - 8);
             _plots[0]!.Named("Processor and video memory history");
             if (!net) return;
             c.At(Round(EdgeColor, 0), margin, split, width, 1);
-            Network(c, margin, split+8, width, bottom-split-8, false);
+            Network(c, margin, split + 8, width, bottom - split - 8, false);
         }
-        else Network(c, margin, 62, width, bottom-62, true);
+        else Network(c, margin, 62, width, bottom - 62, true);
     }
 
     void Network(Canvas c, double x, double y, double w, double h, bool alone)
@@ -107,18 +107,19 @@ internal sealed partial class MainWindow
         bool mini = w < 452;
         double name = mini ? 63 : 84, size = mini ? 15 : 19, cell = mini ? 63 : 83;
         double unit = mini ? 40 : 49, right = x + w - unit;
-        double row = alone ? 44 : h;
-        c.Label("Network", x, y, name+2, row, mini ? 15 : 18, Muted, true);
+        bool stacked = alone || w < 380;
+        double row = alone ? 44 : stacked ? 23 : h;
+        c.Label("Network", x, y, name + 2, row, mini ? 15 : 18, Muted, true);
         _rateUnit = c.Label("Mbps", right, y, unit, row, mini ? 14 : 17, Muted, false, TextAlignment.Right);
         for (int k = 0; k < 2; k++)
         {
             string color = k == 0 ? Blue : Orange;
-            double at = right - cell * (2-k);
-            c.At(Icon(k == 0 ? "\uE74B" : "\uE74A", size-1, color), at, y, size, row);
-            _numbers[3+k] = c.Label("...",at+size+2,y,cell-size-2,row,size,color,true).Tabular();
+            double at = right - cell * (2 - k);
+            c.At(Icon(k == 0 ? "\uE74B" : "\uE74A", size - 1, color), at, y, size, row);
+            _numbers[3 + k] = c.Label("...", at + size + 2, y, cell - size - 2, row, size, color, true).Tabular();
         }
-        _plots[2] = alone ? c.At(new Canvas(), x, y+row+4,w,h-row-4)
-            : c.At(new Canvas(),x+name+10,y+4,w-unit-2*cell-name-19,h-8);
+        _plots[2] = stacked ? c.At(new Canvas(), x, y + row + 4, w, h - row - 4)
+            : c.At(new Canvas(), x + name + 10, y + 4, w - unit - 2 * cell - name - 19, h - 8);
         _plots[2]!.Named("Network history");
     }
 
@@ -146,7 +147,7 @@ internal sealed partial class MainWindow
             {
                 double icon = mini ? 21 : 25;
                 line.At(Art(new MotionArt.SystemMeter { Color_FFFFFF = Brush(Teal).Color }, icon, icon),
-                    0,(h-icon)/2,icon,icon);
+                    0, (h - icon) / 2, icon, icon);
                 labelX = icon + 7;
                 line.Label("CPU", labelX, 0, 52, h, mini ? 17 : 20, Teal, true);
                 _numbers[0] = line.Label("...", labelX + 44, 0, legend - labelX - 44, h,
@@ -216,7 +217,7 @@ internal sealed partial class MainWindow
                 Line(x => x.Gpu, Purple, shade: _compact || !_prefs.Meters[0]);
                 Line(x => x.MemoryLoad, MemoryColor, true);
             }
-            if (i == 2) { Line(x => x.Down, Blue); Line(x => x.Up, Orange, shade:false); }
+            if (i == 2) { Line(x => x.Down, Blue); Line(x => x.Up, Orange, shade: false); }
             var visual = ElementCompositionPreview.GetElementVisual(moving);
             if (Motion && animate && _metrics.Count > 1)
             {
