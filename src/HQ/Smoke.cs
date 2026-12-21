@@ -24,9 +24,9 @@ internal sealed partial class MainWindow
                 await Task.Delay(160);
             }
 
-            async Task Capture(string name)
+            async Task Capture(string name, int delay = 720)
             {
-                await Task.Delay(720);
+                await Task.Delay(delay);
                 var bmp = new RenderTargetBitmap();
                 await bmp.RenderAsync(_stage, 1920, 720);
                 var data = await bmp.GetPixelsAsync();
@@ -45,7 +45,9 @@ internal sealed partial class MainWindow
                     throw new Exception("Saved theme was not applied at startup");
                 if (Layout.Order(Tiles)[0] != 4 || _boxes[4].X != 18 || _boxes[4].Y != 84)
                     throw new Exception("Saved order was not applied at startup");
-                File.WriteAllText("restart.ok", "Dark theme and saved card order restored on startup.");
+                if (_prefs.Brightness != 48 || Math.Abs(_shadeLayer.Opacity - .52) > .005 || !_prefs.Animations)
+                    throw new Exception("Brightness or motion preference lost on restart");
+                File.WriteAllText("restart.ok", "Dark theme, brightness, motion and saved card order restored on startup.");
                 Close();
                 return;
             }
@@ -95,9 +97,25 @@ internal sealed partial class MainWindow
                 _history.Add(captureTime.AddSeconds(i * 2 - 3600), watts);
             }
             Relayout(false); await Capture("dashboard");
+            if (_brightnessButton?.Content is not AnimatedVisualPlayer sun || sun.Duration <= TimeSpan.Zero ||
+                !_panels[5].Children.OfType<AnimatedVisualPlayer>().Any(a => a.Duration > TimeSpan.Zero))
+                throw new Exception("Native Lottie assets did not load");
+            if (_time == null || !(_time.Text.EndsWith(" AM") || _time.Text.EndsWith(" PM")) ||
+                _time.TextAlignment != TextAlignment.Center || _date?.TextAlignment != TextAlignment.Center)
+                throw new Exception("Clock and date");
             await Press(_panels[0], "Listen");
             if (!Listening || !_compact || _speech.Buffer.Lines.Length != 2) throw new Exception("Listen");
             await Capture("listening");
+            var lightRows = _panels[1].Children.OfType<Border>().ToArray();
+            if (lightRows.Length != 2 || lightRows.Any(b => b.Width != _boxes[1].Width - 36))
+                throw new Exception("Home buttons should fill the narrow card");
+            var first = (Canvas)lightRows[0].Child;
+            await Press(first, "Toggle Office");
+            if (_home.Lights[0].On) throw new Exception("Lamp stayed on");
+            await Press(first, "Toggle Office");
+            if (!_home.Lights[0].On || !_stage.Children.OfType<AnimatedVisualPlayer>().Any(a => a.Source is MotionArt.SwitchGlow))
+                throw new Exception("Lamp animation and toggle");
+            await Capture("lamp-motion", 0);
             await Press(_panels[0], "Stop");
             if (_speech.Buffer.Lines.Length > 0 || _compact) throw new Exception("Stop");
             await Press(_bar, "Edit layout");
@@ -120,16 +138,18 @@ internal sealed partial class MainWindow
             await InvokeButton(_grips[3].CardButton);
             if (Layout.Order(Tiles)[2] != 3 || Tiles[3].H != 341) throw new Exception("Tap swap with manual sizes");
             Layout.Resize(Tiles, 1, true, 244); PreviewResize();
-            await Press(_bar, "Cancel");
+            if (_bar.Children.OfType<Button>().Any(b => AutomationProperties.GetName(b) == "Cancel") ||
+                CancelOnBackground(new Point(95, 180)) || CancelOnBackground(new Point(1620, 41)) ||
+                !CancelOnBackground(new Point(300, 41))) throw new Exception("Tap outside to cancel");
             if (!_boxes.SequenceEqual(varied)) throw new Exception("Cancel changed the saved layout");
             await Press(_bar, "Edit layout");
             Layout.Resize(Tiles, 5, false, 750); PreviewResize();
             await Press(_bar, "Save layout");
             var staggered = _boxes;
             await Press(_bar, "Settings"); await Capture("settings");
-            await Press((Canvas)_options!.Children[5], "PC performance medium");
+            await Press((Canvas)_options!.Children[5], "System info medium");
             if (Tiles[5].Manual) throw new Exception("Preset must clear manual size");
-            await Press((Canvas)_options!.Children[5], "Restore PC performance manual size");
+            await Press((Canvas)_options!.Children[5], "Restore System info manual size");
             if (!_boxes.SequenceEqual(staggered)) throw new Exception("Undo lost manual dimensions");
             _prefs.Tiles[4].Enabled = false; Relayout(); HideSettings(); await Capture("five");
             _prefs.Tiles[4].Enabled = true; Relayout();
@@ -161,6 +181,14 @@ internal sealed partial class MainWindow
             foreach (var tile in _prefs.Tiles) tile.Preset(1);
             Relayout(false);
             await Capture("dark");
+            await Press(_bar, "Dim HQ");
+            _brightnessSlider!.Value = 48;
+            if (!_dimming || _prefs.Brightness != 48 || Math.Abs(_shadeLayer.Opacity - .52) > .005 ||
+                _shadeLayer.IsHitTestVisible) throw new Exception("HQ dimmer");
+            await Capture("dimmed");
+            _brightnessSlider.Value = 100;
+            await Press(_bar, "Dim HQ");
+            if (_dimming || _shadeLayer.Opacity != 0) throw new Exception("Dimmer restore");
             Layout.Resize(Tiles, 4, false, 345); Layout.Resize(Tiles, 4, true, Layout.MinHeight);
             _days = true; Relayout(false);
             if (_boxes[4].Width != 345 || _boxes[4].Height != 244) throw new Exception("Compact forecast");
@@ -202,6 +230,10 @@ internal sealed partial class MainWindow
             await Press(_bar, "Settings");
             await Press(_settings!, "Display");
             await Capture("theme-dark");
+            await Press((Canvas)_options!.Children[2], "Animations, on");
+            if (Motion || Ui.Animations) throw new Exception("Turn off animations");
+            await Press((Canvas)_options!.Children[2], "Animations, off");
+            if (!Motion || !Ui.Animations) throw new Exception("Turn on animations");
             await Pick(ThemeMode.Light, ElementTheme.Light);
             await Capture("theme-light");
             await Pick(ThemeMode.Dark, ElementTheme.Dark);
@@ -209,6 +241,13 @@ internal sealed partial class MainWindow
             HideSettings();
             await Press(_panels[0], "Listen");
             await Capture("dark-listening");
+            var fullStrip = _boxes[5];
+            await Press(_bar, "Dim HQ");
+            if (_boxes[5].X + _boxes[5].Width >= Canvas.GetLeft(_brightnessButton!) ||
+                _plots.Any(plot => plot == null || plot.Width < 125)) throw new Exception("Meters overlap dimmer");
+            await Capture("live-dimmer");
+            await Press(_bar, "Dim HQ");
+            if (_boxes[5] != fullStrip) throw new Exception("Meter strip did not expand");
             _speech.Buffer.Apply(_speech.Buffer.Session, "status", 0, "Audio unavailable. Check the source.");
             SpeechChanged();
             if (_captionStatus?.Text == "Listening" || _speechText?.Text != "Perfect. Where should I meet you?")
@@ -230,6 +269,10 @@ internal sealed partial class MainWindow
             var lamp = _panels[1].Children.OfType<Border>().Single();
             if (lamp.Width > 286 || lamp.Height > 109) throw new Exception("Single favorite grew beyond its maximum size");
             await Capture("one-light");
+            await Press(_bar, "Dim HQ");
+            _brightnessSlider!.Value = 48;
+            await Press(_bar, "Dim HQ");
+            _prefs.Save();
             for (int i = 0; i < 4; i++)
             {
                 Sample(new(31, 56, 40, 19, 5, "demo"));
@@ -255,7 +298,7 @@ internal sealed partial class MainWindow
             if (_settings == null) throw new Exception("Tray settings");
             Closed += (_, _) =>
             {
-                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Reorder, resize, Settings, themes, tray menu and exit passed. Explorer registration and recovery: " + trayAvailable);
+                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Dimmer, clock, Lottie visuals, Home, meters, reorder, resize, Settings, themes, tray menu and exit passed. Explorer recovery: " + trayAvailable);
             };
             _tray.TestMenu(3);
         }

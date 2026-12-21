@@ -12,7 +12,15 @@ internal static class CardHeader
         double inset = narrow ? 18 : 24;
         double icon = narrow ? 20 : 22;
         double start = inset + icon + 8;
-        c.At(mark == Mark.Playback ? Wave(true, Muted) : Symbol(mark), inset, 33 - icon / 2, icon, icon);
+        FrameworkElement symbol = mark switch
+        {
+            Mark.Performance => Art(new MotionArt.SystemMeter { Color_FFFFFF = Brush(Ink).Color }, icon, icon),
+            Mark.Playback when title == "Playing" => Art(new MotionArt.Voice { Color_FFFFFF = Brush(Muted).Color }, icon, icon, true),
+            Mark.Playback => Wave(true, Muted),
+            _ => Symbol(mark)
+        };
+        if (mark == Mark.Performance) icon += 3;
+        c.At(symbol, inset, 33 - icon / 2, icon, icon);
         c.Label(title, start, 13, width - start - reserve, 40,
             narrow ? 20 : dynamicTitle ? 22 : 24, dynamicTitle ? Muted : Ink, true).Type(600, -25);
     }
@@ -34,9 +42,6 @@ internal static class CardHeader
             drawing.At(new Ellipse { Stroke = Brush(Ink), StrokeThickness = 1.8 }, x, y, width, height);
         switch (mark)
         {
-            case Mark.Performance:
-                Move(1.5, 12); Line(6, 12); Line(9, 4); Line(14.5, 20); Line(18, 12); Line(22.5, 12);
-                break;
             case Mark.Plug:
                 Move(8.5, 2); Line(8.5, 7); Move(15.5, 2); Line(15.5, 7);
                 Move(5, 7); Line(19, 7); Line(19, 10.5); Curve(19, 15, 16.1, 18, 12, 18);

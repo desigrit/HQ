@@ -17,15 +17,14 @@ internal sealed partial class MainWindow
         double w = b.Width, h = b.Height;
         var lamps = _prefs.Pins.Select(key => _home.Lights.FirstOrDefault(l => l.Key == key)).OfType<Light>().ToArray();
         if (_palette != null && lamps.FirstOrDefault(l => l.Key == _palette) is { } target) { Palette(c, target, w, h); return; }
-        c.Heading(Mark.Bulb, "Favorite lights", w, 115);
+        c.Heading(Mark.Bulb, Layout.Titles[1], w, 115);
         if (lamps.Length == 0)
         {
             bool paired = _prefs.HueKey.Length > 0;
             Empty(c, b, !paired ? "Connect your Hue Bridge" : _hueOffline ? "Bridge offline" : _prefs.Pins.Count == 0 ? "No pinned favorites" : "Connecting to Hue",
                 !paired ? "Pair Bridge" : "Choose favorites", 1, "\uEA80"); return;
         }
-        int columns = Math.Max(1, (int)((w - 26) / 270));
-        double width = Math.Min(286, (w - 36 - (columns - 1) * 10) / columns);
+        int columns = HomeLayout.Columns(w);
         int rows = h > 450 ? 4 : h >= 274 && columns == 1 && lamps.Length >= 3 ? 3 : 2;
         double height = Math.Min(109, (h - 74 - (rows - 1) * 10) / rows);
         int per = columns * rows;
@@ -36,12 +35,14 @@ internal sealed partial class MainWindow
             c.At(ActionIcon("Next favorites", "\uE76C", () => { _lampPage++; LightsTile(); }, 21), w - 63, 7, 49, 48).IsEnabled = (_lampPage + 1) * per < lamps.Length;
         }
         else if (_hueOffline) c.Label("Offline", w - 114, 13, 90, 40, 18, Orange, false, TextAlignment.Right);
-        int n = 0;
-        foreach (var l in lamps.Skip(_lampPage * per).Take(per))
+        var visible = lamps.Skip(_lampPage * per).Take(per).ToArray();
+        for (int n = 0; n < visible.Length; n++)
         {
-            double x = 18 + n % columns * (width + 10);
-            double y = 59 + n / columns * (height + 10);
-            Lamp(c, l, x, y, width, height); n++;
+            int rowCount = Math.Min(columns, visible.Length - n / columns * columns);
+            double width = HomeLayout.ButtonWidth(w, lamps.Length, rowCount);
+            double x = HomeLayout.Inset + n % columns * (width + HomeLayout.Gap);
+            double y = 59 + n / columns * (height + HomeLayout.Gap);
+            Lamp(c, visible[n], x, y, width, height);
         }
     }
 
@@ -66,10 +67,11 @@ internal sealed partial class MainWindow
         row.At(Icon("\uE706", 16, Ink), 17, dy - 10, 18, 20);
         var pct = row.Label("", 39, dy - 14, 47, 28, font, Ink).Tabular();
         bool hasPalette = light.Color || _home.Scenes.Any(s => s.Group == light.Key);
-        double paintX = 89;
+        const double paintX = 89;
         var paint = row.At(Icon("\uE790", font, Ink), paintX - 11, dy - 11, 22, 22);
         paint.Show(hasPalette);
         var scene = row.Label(_activeScenes.GetValueOrDefault(light.Key) ?? "", 105, dy - 14, railX - 113, 28, font, Ink);
+        scene.HorizontalAlignment = HorizontalAlignment.Left;
         var rail = row.At(Round(Accent, 18), railX, cy - 18, 60, 36);
         var dot = row.At(new Ellipse(), railX + 28, cy - 14, 28, 28);
         void Paint()
@@ -100,9 +102,13 @@ internal sealed partial class MainWindow
             {
                 var shift = new TranslateTransform(); dot.RenderTransform = shift;
                 Animate(shift, "X", on ? -24 : 24, 0, 185);
+                Bounce(outer, .04f); Bounce(rail, .12f);
+                if (on) Animate(fill, "Opacity", 0, 1, 245);
+                var p = rail.TransformToVisual(_stage).TransformPoint(new(on ? 42 : 18, 18));
+                Effect(Art(new MotionArt.SwitchGlow { Color_FFFFFF = Brush(on ? Accent : Muted).Color }, 78, 78), p);
             }
         }
-        void Open() { if (hasPalette) { _palette = light.Key; LightsTile(); } }
+        void Open() { if (hasPalette) { _palette = light.Key; LightsTile(); Arrive(host); } }
         void Dim(int to)
         {
             if (!light.Level.HasValue) return;
@@ -111,21 +117,24 @@ internal sealed partial class MainWindow
             if (on) Apply(new { on = true, bri = (int)Math.Round(level * 2.54), transitiontime = 1 });
             else Apply(new { on = false });
         }
-        // A single capture surface disambiguates taps on the two glyphs from a swipe starting on either.
+        // Decide the action on release so a swipe can start on the switch or the palette.
         var touch = row.At(new Grid { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 0, 0, w, h);
         Canvas.SetZIndex(touch, 1);
-        uint? pointer = null; double start = 0; int initial = 0; bool drag = false;
+        uint? pointer = null; Point start = default; int initial = 0; bool drag = false, canceled = false;
         touch.PointerPressed += (_, e) =>
         {
             if (pointer != null || _sliding != null) return;
-            start = e.GetCurrentPoint(touch).Position.X; initial = on ? level : 0; drag = false;
-            _sliding = light.Key; pointer = e.Pointer.PointerId; touch.CapturePointer(e.Pointer); e.Handled = true;
+            if (!touch.CapturePointer(e.Pointer)) return;
+            start = e.GetCurrentPoint(touch).Position; initial = on ? level : 0; drag = canceled = false;
+            _sliding = light.Key; pointer = e.Pointer.PointerId; e.Handled = true;
         };
         void Slide(PointerRoutedEventArgs e)
         {
-            if (pointer != e.Pointer.PointerId) return;
-            double dx = e.GetCurrentPoint(touch).Position.X - start;
-            if (!drag && Math.Abs(dx) < 6) return;
+            if (pointer != e.Pointer.PointerId || canceled) return;
+            var point = e.GetCurrentPoint(touch).Position;
+            double dx = point.X - start.X, dy = Math.Abs(point.Y - start.Y);
+            if (!drag && dy > 12 && dy > Math.Abs(dx)) { canceled = true; return; }
+            if (!drag && Math.Abs(dx) < 9) return;
             drag = true; int next = Math.Clamp(initial + (int)Math.Round(dx * 100 / w), 0, 100);
             if (next != level || on != (next > 0)) Dim(next);
         }
@@ -136,13 +145,15 @@ internal sealed partial class MainWindow
             if (pointer != e.Pointer.PointerId) return;
             Slide(e); var end = e.GetCurrentPoint(touch).Position;
             Release(); touch.ReleasePointerCapture(e.Pointer);
-            if (!drag && start >= railX - 11) Toggle();
-            else if (!drag && start >= paintX - 23 && Math.Abs(end.Y - dy) <= 23 &&
-                (start <= paintX + 23 || (on && scene.Text.Length > 0))) Open();
+            if (end.X < 0 || end.X > w || end.Y < 0 || end.Y > h) return;
+            var action = HomeLayout.Tap(start.X, start.Y, w, h, hasPalette,
+                on && scene.Text.Length > 0 ? scene.ActualWidth : 0, drag || canceled);
+            if (action == LampAction.Toggle) Toggle();
+            else if (action == LampAction.Palette) Open();
         };
         touch.PointerCanceled += (_, _) => Release();
         touch.PointerCaptureLost += (_, _) => Release();
-        var keyboard = row.At(Btn("Toggle " + light.Name, Toggle, bg: Clear, iconOnly: true), railX - 4, h / 2 - 22, 68, 44);
+        var keyboard = row.At(Btn("Toggle " + light.Name, Toggle, bg: Clear, iconOnly: true), 0, 0, w, h);
         keyboard.UseSystemFocusVisuals = true;
         if (light.Level.HasValue) AutomationProperties.SetHelpText(keyboard, "Left and right change brightness by five percent.");
         keyboard.KeyDown += (_, e) => { if (e.Key is VirtualKey.Left or VirtualKey.Right) { Dim(level + (e.Key == VirtualKey.Left ? -5 : 5)); e.Handled = true; } };
@@ -154,13 +165,14 @@ internal sealed partial class MainWindow
     }
     void Palette(Canvas c, Light target, double w, double h)
     {
-        c.At(ActionIcon("Back to lights", "\uE72B", () => { _palette = null; LightsTile(); }), 12, 8, 52, 50);
+        c.At(ActionIcon("Back to lights", "\uE72B", () => { _palette = null; LightsTile(); Arrive(c, -10); }), 12, 8, 52, 50);
         c.Label(target.Name, 69, 8, w - 89, 50, 24, Ink, true);
         void Select(object payload, string? sceneName = null)
         {
             if (sceneName == null) _activeScenes.Remove(target.Key);
             else _activeScenes[target.Key] = sceneName;
             WriteHue(target.Key, payload); _palette = null; LightsTile();
+            Arrive(c, -10);
         }
         double y = 65;
         if (target.Color)

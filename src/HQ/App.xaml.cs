@@ -1,6 +1,5 @@
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
-using Windows.UI.ViewManagement;
 
 namespace HQ;
 
@@ -46,10 +45,8 @@ internal sealed partial class MainWindow : Window
     readonly Speech _speech;
     readonly TrayIcon _tray;
     readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
-    readonly UISettings _ui = new();
     readonly Viewbox _screen;
     readonly Grid _root;
-    readonly Windows.UI.Color _transparent = Windows.UI.Color.FromArgb(0, 0, 0, 0);
     readonly Border _toast = new() { Padding = new(26, 15, 26, 15), CornerRadius = new(20), IsHitTestVisible = false };
     readonly Dictionary<int, Border> _cardNotices = [];
     Dictionary<int, Box> _boxes = [];
@@ -60,7 +57,7 @@ internal sealed partial class MainWindow : Window
     bool _closed;
     bool Listening => _speech.Buffer.Live && _draft == null;
     Tile[] Tiles => _draft ?? _prefs.Tiles;
-    bool Motion => _ui.AnimationsEnabled && !_closed;
+    bool Motion => _prefs.Animations && !_closed;
     CancellationToken Lifetime => _life.Token;
 
     public MainWindow()
@@ -72,6 +69,12 @@ internal sealed partial class MainWindow : Window
         _speech.Changed += SpeechChanged; _speech.Failed += Notice;
         _stage.Children.Add(_board);
         _board.Children.Add(_bar);
+        Canvas.SetZIndex(_bar, 5);
+        _stage.At(_shadeLayer, 0, 0, 1920, 720);
+        Canvas.SetZIndex(_shadeLayer, 1000);
+        _shadeLayer.Opacity = 1 - _prefs.Brightness / 100d;
+        Ui.Animations = _prefs.Animations;
+        Ui.Activated = Feedback;
         for (int i = 0; i < 6; i++)
         {
             _panels[i] = new Canvas();
@@ -84,6 +87,7 @@ internal sealed partial class MainWindow : Window
         _stage.At(_toast, 440, 605, 1040, 80); _toast.Show(false); Canvas.SetZIndex(_toast, 100);
         Content = _root;
         _root.KeyDown += OnKey;
+        _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OutsidePress), true);
         _root.ActualThemeChanged += (_, _) => { if (_loaded) Theme(); };
         _root.Loaded += (_, _) =>
         {
@@ -102,6 +106,8 @@ internal sealed partial class MainWindow : Window
         });
         Closed += (_, _) =>
         {
+            if (_brightnessDirty) Save();
+            Ui.Activated = null;
             _closed = true; _tray.Dispose(); _clock.Stop(); _life.Cancel(); _speech.Dispose(); StopServices();
         };
         if (App.Testing) AppWindow.ResizeClient(new SizeInt32(1920, 720));
@@ -145,7 +151,7 @@ internal sealed partial class MainWindow : Window
         if (e.Key == VirtualKey.F11) ToggleFull();
         else if (e.Key == VirtualKey.Escape)
         {
-            if (_draft != null && _picked >= 0) ResetPick();
+            if (_dimming) SetDimmer(false);
             else if (_draft != null) FinishEdit(false);
             else if (_settings != null) HideSettings();
             else if (_palette != null) { _palette = null; LightsTile(); }
@@ -216,8 +222,10 @@ internal sealed partial class MainWindow : Window
     }
     void Tick()
     {
-        if (_time != null) _time.Text = DateTime.Now.ToString("HH:mm");
-        if (_date != null) _date.Text = DateTime.Now.ToString("ddd, MMM d");
+        var now = DateTime.Now;
+        if (_time != null) _time.Text = Layout.Time(now);
+        if (_date != null) _date.Text = now.ToString("ddd, MMM d");
+        if (_brightnessDirty) { Save(); _brightnessDirty = false; }
         MediaPosition();
     }
     void Header()
@@ -225,23 +233,28 @@ internal sealed partial class MainWindow : Window
         var c = _bar; c.Children.Clear();
         int h = _compact ? _boxes[5].Height + 8 : 84;
         c.Place(0, 0, 1920, h);
-        _time = c.Label(DateTime.Now.ToString("HH:mm"), 30, _compact ? 4 : 0, 115, _compact ? 44 : h, 36, Ink, true).Type(600, -35).Tabular();
-        _date = c.Label(DateTime.Now.ToString("ddd, MMM d"), _compact ? 30 : 129, _compact ? 45 : 6, _compact ? 153 : 300, _compact ? 32 : h, _compact ? 19 : 22, Muted);
+        var now = DateTime.Now;
+        double mid = h / 2d;
+        _time = c.Label(Layout.Time(now), 14, mid - 39, 186, 43, 32, Ink, true, TextAlignment.Center).Type(600, -32).Tabular();
+        _date = c.Label(now.ToString("ddd, MMM d"), 14, mid + 3, 186, 32, 19, Muted, false, TextAlignment.Center);
+        double y = mid - 33;
+        _layoutAction = null;
         if (_draft != null)
         {
-            _editHint = c.Label(EditHint, 430, 0, 1060, h, 23, Ink, true, TextAlignment.Center);
-            c.At(Btn("Save", () => FinishEdit(true), "\uE74E", 24, Accent, Black), 1590, 10, 152, 64).Named("Save layout");
-            c.At(Btn("Cancel", () => FinishEdit(false), size: 24, bg: Card), 1754, 10, 148, 64);
-            return;
+            _editHint = c.Label(EditHint, 304, 0, 1240, h, 22, Muted, false, TextAlignment.Center);
+            _layoutAction = c.At(Btn("Save", () => FinishEdit(true), size: 25, bg: Accent, color: Black), 1580, y, 124, 66);
+            _layoutAction.Named("Save layout");
         }
-        var edit = ActionIcon("Edit layout", "\uE70F", BeginEdit, 25, Card, Ink);
-        edit.IsEnabled = !Listening && Tiles.Count(t => t.Enabled) > 1;
-        edit.Opacity = edit.IsEnabled ? 1 : .4;
-        edit.CornerRadius = new(33);
-        c.At(edit, 1638, (h - 66) / 2, 66, 66);
-        var settings = Btn("Settings", () => Settings(0), "\uE713", 26, Card);
+        else
+        {
+            AddDimmer(c, Listening ? 1704 : 1622, y);
+            if (!Listening && Tiles.Count(t => t.Enabled) > 1)
+                _layoutAction = c.At(ActionIcon("Edit layout", "\uE70F", BeginEdit, 25, Card, Ink), 1638, y, 66, 66);
+        }
+        if (_layoutAction != null) _layoutAction.CornerRadius = new(33);
+        var settings = Btn("Settings", () => { if (_draft != null) FinishEdit(false); Settings(0); }, "\uE713", 26, Card);
         settings.CornerRadius = new(33);
-        c.At(settings, 1720, (h - 66) / 2, 182, 66);
+        c.At(settings, 1720, y, 182, 66);
     }
 
     void Relayout(bool animate = true)
@@ -251,6 +264,7 @@ internal sealed partial class MainWindow : Window
         var old = _boxes;
         _boxes = Layout.Arrange(Tiles, Listening);
         _compact = Listening && _prefs.Tiles[5].Enabled;
+        if (_compact && _dimming) _boxes[5] = _boxes[5] with { Width = _boxes[5].Width - Layout.DimmerExpansion };
         PlaceNotice(); _previewStop?.Show(Listening);
         Header();
         _empty?.Show(false);

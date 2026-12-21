@@ -5,7 +5,7 @@ internal sealed partial class MainWindow
     Tile[]? _draft;
     sealed record Editor(Grid Frame, Button CardButton, TextBlock Size, Button Wide, Button Tall);
     readonly Dictionary<int, Editor> _grips = [];
-    const string EditHint = "Drag or tap two cards to swap. Use the arrows to resize.";
+    const string EditHint = "Drag or tap two cards to swap. Drag the arrows to resize.";
     TextBlock? _editHint;
     uint? _editPointer;
     int _picked = -1, _target = -1;
@@ -15,10 +15,16 @@ internal sealed partial class MainWindow
     void BeginEdit()
     {
         if (Listening || _draft != null || _settings != null || Tiles.Count(t => t.Enabled) < 2) return;
+        if (_dimming) SetDimmer(false);
         _draft = _prefs.Tiles.Select(t => t with { }).ToArray();
         _palette = null;
         BuildEditor();
         Relayout(false);
+        if (Motion)
+        {
+            foreach (var g in _grips.Values) Arrive(g.Frame);
+            if (_layoutAction != null) Move(_layoutAction, new(1638, 9, 66, 66), new(1580, 9, 124, 66), 220);
+        }
     }
 
     void BuildEditor()
@@ -97,7 +103,7 @@ internal sealed partial class MainWindow
     void Pick(int id)
     {
         if (_draft == null || _editPointer != null) return;
-        if (_picked < 0) { _picked = id; Highlight(); return; }
+        if (_picked < 0) { _picked = id; Highlight(); Bounce(_grips[id].CardButton); return; }
         int source = _picked;
         ResetPick();
         if (Layout.Swap(_draft, source, id)) PreviewResize(true);
@@ -246,6 +252,11 @@ internal sealed partial class MainWindow
         if (save) { _prefs.Tiles = _draft; Save(); }
         _draft = null; _editHint = null;
         ClearEditor(); Relayout(false);
+        if (Motion)
+        {
+            foreach (var id in _boxes.Keys) Arrive(_frames[id], -10);
+            if (_layoutAction != null) Move(_layoutAction, new(1580, 9, 124, 66), new(1638, 9, 66, 66), 240);
+        }
     }
 
     TextBlock? _speechText, _prior, _captionStatus;
@@ -268,7 +279,8 @@ internal sealed partial class MainWindow
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14,
             HorizontalAlignment = Listening ? HorizontalAlignment.Left : HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center };
-        var wave = Wave(false, Listening ? Accent : "C7CBD4");
+        FrameworkElement wave = Listening ? Art(new MotionArt.Voice { Color_FFFFFF = Brush(Accent).Color }, size * 1.2, size, true)
+            : Wave(false, "C7CBD4");
         wave.Width = size * 1.2; wave.Height = size;
         head.Children.Add(wave);
         if (Listening)
@@ -334,6 +346,8 @@ internal sealed partial class MainWindow
                 _prefs.Source = source; Save();
                 if (Listening && !App.Testing) _speech.Start(source, _speech.CurrentModel);
                 CaptionsTile();
+                var active = c.Children.OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == Sources[source]);
+                if (active != null) Arrive(active, 5);
             }, size: Math.Clamp(w * .045, 18, 25), bg: on ? "F1F2F4" : "414448", color: on ? "202226" : White);
             button.Named(Sources[i]);
             AutomationProperties.SetItemStatus(button, on ? "Selected" : "");
