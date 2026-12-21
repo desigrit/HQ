@@ -23,6 +23,12 @@ Tap the sun in the top bar and slide to adjust HQ from 10% to 100% brightness. T
 
 In **Settings > Display**, choose **Light** or **Dark** to give HQ its own theme. Choose **System** to follow the Windows app theme. The dashboard and Settings update immediately, and HQ remembers your choice the next time you open it. System is the default.
 
+Dark mode uses a pure black background (#000000) around the charcoal cards.
+
+### Audio output and batteries
+
+Tap the speaker or headphones at the top to choose the Windows playback device. The selection leaves the microphone and separate communications role alone. During captions the audio control becomes an icon. Tap the battery to see all connected peripherals that report a charge to Windows. The lowest charge appears on the bar. An empty battery outline without a number means no charge reading is available.
+
 ### Live Captions
 
 Open **Settings > Captions** to choose a speech model. The picker shows estimated delay, download size and Sunno’s recommendation for this PC. HQ remembers the choice and asks before downloading a new model. A change during listening takes effect the next time you tap **Listen**.
@@ -60,7 +66,13 @@ Start media in Spotify, a browser, Media Player or another player that publishes
 
 In **Settings > Weather**, search for a city or postal code and select the correct location and units. Tap anywhere in the lower forecast row to toggle the next four hours and the next four days. Weather and location data come from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). HQ rounds temperatures and groups forecasts into four slots.
 
-System info shows CPU utilization, the busiest GPU engine, dedicated video memory and network transfer rates. The solid GPU trace and dashed VRAM trace use the same percentage scale. Each meter stays beside its graph when the group moves to the top during captions. Choose visible meters under **Settings > Tiles**. Unavailable counters show N/A.
+System info places CPU and GPU percentages on one timeline. The dashed VRAM line uses installed dedicated memory as 100%. On a 48 G GPU, 7.5 G fills 15.6% of the scale. Download and upload rates have a separate graph. Tap **30 s** or **60 s** to change the visible history. Sampling stays at once per second. The meters move to the top during captions. Choose visible meters under **Settings > Tiles**. Unavailable counters show N/A.
+
+### GitHub
+
+Sign in to [GitHub CLI](https://cli.github.com/) with `gh auth login` on this PC. The card checks GitHub Actions every minute for your six most recently pushed repositories, with active builds first. Tap a run to see it on GitHub. To follow one repository, enter `owner/repository` under **Settings > Devices > GitHub** and tap **Save**. Clear the field to return to the automatic list.
+
+The contribution calendar shows the signed-in account across repositories. Each square is one day, with Sunday at the top. The card adjusts the number of weeks to fit its width. HQ refreshes the calendar every ten minutes through the CLI. Turning the card off in Settings stops polling.
 
 ## Data and connections
 

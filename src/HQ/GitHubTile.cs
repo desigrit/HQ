@@ -1,0 +1,109 @@
+namespace HQ;
+
+internal sealed partial class MainWindow
+{
+    readonly GitHub _git = new();
+    readonly SemaphoreSlim _gitSignal = new(0,1);
+    BuildMonitor? _builds;
+    string? _githubError;
+
+    async Task GitHubRead()
+    {
+        if (!Tiles[Layout.GitHub].Enabled) return;
+        string repo = _prefs.GitHubRepo;
+        BuildMonitor? result = null;
+        string? error = null;
+        try { result = await Task.Run(() => _git.Read(repo, Lifetime), Lifetime); }
+        catch (FileNotFoundException) { error = "Install GitHub CLI to see builds and contributions."; }
+        catch (UnauthorizedAccessException) { error = "Sign in with gh auth login to see your GitHub activity."; }
+        catch (Exception) { error = "GitHub is unavailable. Check your connection."; }
+        if (_closed || repo != _prefs.GitHubRepo) return;
+        _githubError = error;
+        if (result != null || error?.StartsWith("Sign in") == true) _builds = result;
+        GitHubTile();
+    }
+
+    async Task OpenBuild(Build run)
+    {
+        if (App.Testing) return;
+        try { if (await Launcher.LaunchUriAsync(run.Link)) return; }
+        catch { }
+        CardNotice(Layout.GitHub,"Could not open GitHub.");
+    }
+
+    void GitHubTile()
+    {
+        var c = _panels[Layout.GitHub]; c.Children.Clear();
+        if (!_boxes.TryGetValue(Layout.GitHub, out var b)) return;
+        bool slim = b.Width < 430;
+        double margin = slim ? 18 : 24, w = b.Width-2*margin;
+        c.Heading(Mark.Branch,"GitHub",b.Width,b.Width*.48);
+        if (_builds == null)
+        {
+            var text = c.Label(_githubError ?? "Loading activity…",margin,b.Height/2-48,w,76,
+                slim ? 18 : 21,Muted,false,TextAlignment.Center);
+            text.TextWrapping = TextWrapping.Wrap;
+            if (_githubError != null)
+                c.At(Btn("Retry",()=> { _githubError=null; GitHubTile(); Wake(_gitSignal); },size:19),
+                    (b.Width-120)/2,b.Height/2+38,120,50);
+            return;
+        }
+        var data = _builds;
+        string account = _githubError != null ? "Offline" : data.Partial && data.Runs.Length>0 ? "Partial data" : "@"+data.User.Name;
+        c.Label(account, b.Width*.5,13,b.Width*.5-24,40,slim?16:18,Muted,false,TextAlignment.Right);
+        int count = Math.Clamp((b.Height-144)/52,2,6);
+        int rows = Math.Max(1,Math.Min(count,data.Runs.Length));
+        double rowH = Math.Clamp((b.Height-139d)/rows,46,57);
+        double top = 57;
+        if (data.Runs.Length == 0)
+        {
+            var hint = c.Label(data.Partial ? "Check repository access in Settings" : "No recent builds",
+                margin,top,w,rowH,18,Muted);
+            hint.TextWrapping = TextWrapping.Wrap;
+        }
+        for (int i=0; i<Math.Min(rows,data.Runs.Length); i++)
+        {
+            var run = data.Runs[i];
+            string color = run.Active ? MemoryColor : run.Status == "success" ? Teal :
+                run.Status is "failure" or "timed_out" ? Orange : Muted;
+            string glyph = run.Active ? "\uE823" : run.Status == "success" ? "\uE73E" :
+                run.Status == "failure" ? "\uE711" : "\uE946";
+            string project = run.Repo.Split('/')[1];
+            string description = $"{run.Repo}, {run.Workflow}, {run.Branch}, {run.Label}";
+            var btn = c.At(Btn(description,()=>_ = OpenBuild(run),bg:Clear),margin-8,top+i*rowH,w+16,rowH);
+            btn.CornerRadius=new(14);
+            var line = new Canvas {Width=w+16, Height=rowH};
+            double right=slim?86:103;
+            line.At(Icon(glyph,slim?17:19,color),6,0,24,rowH);
+            line.Label(project,40,0,w-right-34,rowH-19,slim?18:20,Ink,true);
+            line.Label($"{run.Workflow} · {run.Branch}",40,rowH-25,w-right-34,22,slim?14:16,Muted);
+            line.Label(run.Label,w+8-right,0,right,rowH,slim?16:18,color,true,TextAlignment.Right);
+            btn.Content = line; ToolTipService.SetToolTip(btn,description);
+        }
+        double split=top+rows*rowH+5;
+        c.At(Round(EdgeColor,0),margin,split,w,1);
+        var days = data.User.Calendar;
+        if (days.Length==0) { c.Label("No contribution data",margin,split+6,w,36,17,Muted); return; }
+        // Calendar columns start on Sunday. Keep unreported days blank.
+        int weeks=Math.Clamp((int)(w/14),12,52);
+        var last=days[^1].Day;
+        var first=last.AddDays(-(int)last.DayOfWeek-7*(weeks-1));
+        var shown=days.Where(d=>d.Day>=first).ToArray();
+        int total=shown.Sum(d=>d.Count);
+        c.Label($"{total:N0} contribution{(total==1?"":"s")}",margin,split+2,w-97,34,slim?16:18,Ink,true);
+        c.Label($"{weeks} weeks",margin+w-98,split+2,98,34,slim?15:17,Muted,false,TextAlignment.Right);
+        double start=split+40, step=w/weeks, height=Math.Min(step,(b.Height-start-16)/7);
+        string[] levels = Dark ? ["393D44","205544","267958","36AC74","68E29C"] :
+            ["E5E8EA","B5E8CD","6EC994","36A36A","107447"];
+        int high=Math.Max(1,shown.Max(d=>d.Count));
+        foreach(var day in shown)
+        {
+            int col=(day.Day.DayNumber-first.DayNumber)/7, row=(int)day.Day.DayOfWeek;
+            int index=day.Count==0?0:Math.Clamp((int)Math.Ceiling(Math.Sqrt(day.Count/(double)high)*4),1,4);
+            double gap=height<8?1.5:2.5;
+            var block=c.At(Round(levels[index],Math.Min(2.5,height*.22)),margin+col*step,
+                start+row*height,step-gap,height-gap);
+            ToolTipService.SetToolTip(block,$"{day.Day:MMM d} · {day.Count:N0}");
+        }
+    }
+}

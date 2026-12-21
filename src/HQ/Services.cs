@@ -18,6 +18,9 @@ internal sealed partial class MainWindow
         _media.ConfigureVlc(_prefs.VlcPort, Preferences.Reveal(_prefs.VlcPassword));
         ConnectHue(); ConnectShelly();
         _ = Task.Run(MonitorLoop);
+        _ = Repeat(AudioRead, _audioSignal, 5000);
+        _ = Repeat(ChargeRead, _batterySignal, 60000);
+        _ = Repeat(GitHubRead, _gitSignal, 60000);
         _ = Repeat(MediaUpdate, _mediaSignal, 1600);
         _ = Repeat(WeatherUpdate, _weatherSignal, 600000);
         _ = Repeat(PowerUpdate, _powerSignal, 2000);

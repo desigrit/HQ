@@ -37,6 +37,7 @@ internal sealed partial class MainWindow
     void Settings(int page)
     {
         if (_draft != null || _deviceGuard?.Invoke(() => Settings(page)) == true) return;
+        CloseQuickPanel();
         if (_dimming) SetDimmer(false);
         _deviceGuard = null;
         bool switched = page != _page;
@@ -137,6 +138,7 @@ internal sealed partial class MainWindow
                 _palette = null;
                 if (t.Enabled && i == 4) Wake(_weatherSignal);
                 if (t.Enabled && i == 2) WakeMedia();
+                if (t.Enabled && i == Layout.GitHub) Wake(_gitSignal);
                 Relayout(); Save(); Settings(0);
             }
             row.At(Switch("Show " + Layout.Titles[i], t.Enabled, Toggle), 0, 0, 74, 64);
@@ -337,9 +339,11 @@ internal sealed partial class MainWindow
         var pass = v.At(Password("VLC password", _prefs.VlcPassword), 134, 0, 373, 56);
         var vlc = Hint("Clear the password and save to disable local VLC controls.");
         var savedVlc = (port.Text, pass.Password);
+        var repo = Field("owner/repository", _prefs.GitHubRepo);
         _deviceGuard = next =>
         {
-            if (savedPlug == (ip.Text.Trim(), user.Text.Trim(), password.Password) && savedVlc == (port.Text, pass.Password)) return false;
+            if (savedPlug == (ip.Text.Trim(), user.Text.Trim(), password.Password) && savedVlc == (port.Text, pass.Password)
+                && repo.Text.Trim() == _prefs.GitHubRepo) return false;
             leave = next; Warning(true); return true;
         };
         v.At(Btn("Save", () =>
@@ -350,6 +354,20 @@ internal sealed partial class MainWindow
             savedVlc = (port.Text, pass.Password); Warning(false);
             vlc.Text = pass.Password.Length > 0 ? "VLC settings saved." : "VLC local controls disabled.";
         }, size: 21, bg: Ink, color: Bg), 521, 0, 180, 56);
+        Hint("GitHub", true);
+        Hint("HQ uses your GitHub CLI sign-in. Leave this field empty to monitor your six most recently pushed repositories.");
+        var git = Row();
+        git.At(repo,0,0,500,56);
+        var info = Hint("Use owner/repository to follow a single repository.");
+        git.At(Btn("Save",() =>
+        {
+            string path=repo.Text.Trim();
+            if (path.Length>0 && !GitHub.Valid(path)) { info.Text="Enter owner/repository or clear the field."; return; }
+            _prefs.GitHubRepo=path;
+            _builds=null; _githubError=null;
+            GitHubTile(); Save(); Wake(_gitSignal); Warning(false);
+            info.Text = path.Length==0 ? "Following your recent repositories." : "Following "+path+".";
+        },size:21,bg:Ink,color:Bg),521,0,180,56);
     }
     async Task ReadCatalog()
     {

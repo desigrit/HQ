@@ -39,8 +39,8 @@ internal sealed partial class MainWindow : Window
     readonly Canvas _stage = new() { Width = 1920, Height = 720 };
     readonly Canvas _board = new() { Width = 1920, Height = 720 };
     readonly Canvas _bar = new();
-    readonly Border[] _frames = new Border[6];
-    readonly Canvas[] _panels = new Canvas[6];
+    readonly Border[] _frames = new Border[Layout.Count];
+    readonly Canvas[] _panels = new Canvas[Layout.Count];
     readonly CancellationTokenSource _life = new();
     readonly Speech _speech;
     readonly TrayIcon _tray;
@@ -75,7 +75,7 @@ internal sealed partial class MainWindow : Window
         _shadeLayer.Opacity = 1 - _prefs.Brightness / 100d;
         Ui.Animations = _prefs.Animations;
         Ui.Activated = Feedback;
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < Layout.Count; i++)
         {
             _panels[i] = new Canvas();
             _frames[i] = new Border { CornerRadius = new(32), Child = _panels[i] };
@@ -151,7 +151,8 @@ internal sealed partial class MainWindow : Window
         if (e.Key == VirtualKey.F11) ToggleFull();
         else if (e.Key == VirtualKey.Escape)
         {
-            if (_dimming) SetDimmer(false);
+            if (_quickPanel != null) CloseQuickPanel();
+            else if (_dimming) SetDimmer(false);
             else if (_draft != null) FinishEdit(false);
             else if (_settings != null) HideSettings();
             else if (_palette != null) { _palette = null; LightsTile(); }
@@ -230,6 +231,7 @@ internal sealed partial class MainWindow : Window
     }
     void Header()
     {
+        CloseQuickPanel();
         var c = _bar; c.Children.Clear();
         int h = _compact ? _boxes[5].Height + 8 : 84;
         c.Place(0, 0, 1920, h);
@@ -248,6 +250,7 @@ internal sealed partial class MainWindow : Window
         else
         {
             AddDimmer(c, Listening ? 1704 : 1622, y);
+            QuickButtons(c, y);
             if (!Listening && Tiles.Count(t => t.Enabled) > 1)
                 _layoutAction = c.At(ActionIcon("Edit layout", "\uE70F", BeginEdit, 25, Card, Ink), 1638, y, 66, 66);
         }
@@ -264,7 +267,7 @@ internal sealed partial class MainWindow : Window
         var old = _boxes;
         _boxes = Layout.Arrange(Tiles, Listening);
         _compact = Listening && _prefs.Tiles[5].Enabled;
-        if (_compact && _dimming) _boxes[5] = _boxes[5] with { Width = _boxes[5].Width - Layout.DimmerExpansion };
+        if (_compact && _dimming) _boxes[5] = _boxes[5] with { Width = _boxes[5].Width - (Layout.DimmerExpansion - Layout.StripControls) };
         PlaceNotice(); _previewStop?.Show(Listening);
         Header();
         _empty?.Show(false);
@@ -273,7 +276,7 @@ internal sealed partial class MainWindow : Window
             _empty ??= _board.At(Btn("Choose tiles", () => Settings(0), "\uE710", 26, Accent, Black), 800, 330, 320, 82);
             _empty.Show(true);
         }
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < Layout.Count; i++)
         {
             var frame = _frames[i];
             if (!_boxes.TryGetValue(i, out var b))
@@ -288,7 +291,7 @@ internal sealed partial class MainWindow : Window
             if (animate && Motion) Move(frame, old.GetValueOrDefault(i), b);
             else { frame.RenderTransform = null; frame.Place(b.X, b.Y, b.Width, b.Height); }
         }
-        CaptionsTile(); LightsTile(); MediaTile(); PowerTile(); WeatherTile(); MetersTile();
+        CaptionsTile(); LightsTile(); MediaTile(); PowerTile(); WeatherTile(); MetersTile(); GitHubTile();
         if (_draft != null) PositionGrips();
     }
     Button? _empty;

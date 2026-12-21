@@ -8,7 +8,9 @@ public enum ThemeMode { System = 0, Light = 1, Dark = 2 }
 
 public sealed class Preferences
 {
-    public Tile[] Tiles { get; set; } = Enumerable.Range(0, 6).Select(_ => new Tile()).ToArray();
+    public Tile[] Tiles { get; set; } = Enumerable.Range(0, Layout.Count).Select(_ => new Tile()).ToArray();
+    public int MeterSeconds { get; set; } = 30;
+    public string GitHubRepo { get; set; } = "";
     public bool[] Meters { get; set; } = [true, true, true];
     public int Source { get; set; }
     public Place? Location { get; set; }
@@ -40,18 +42,29 @@ public sealed class Preferences
         try
         {
             var p = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FileName));
-            if (p?.Tiles is not { Length: 6 } || p.Tiles.Any(t => t is null || t.Size is < 0 or > 2)
-                || p.Meters is not { Length: 3 } || !p.Meters.Contains(true) || p.Source is < 0 or > 2
-                || p.Bridge is null || p.HueKey is null || p.Plug is null || p.Certificate is null
-                || p.Location is { Name: null } or { Timezone: null }
-                || p.Pins is null || p.VlcPort is < 1 or > 65535) return new();
-            p.ApprovedModels ??= [];
-            if (!Enum.IsDefined(p.Theme)) p.Theme = ThemeMode.System;
-            p.Brightness = Math.Clamp(p.Brightness, 10, 100);
-            p.Model = SpeechModels.Find(p.Model).Id;
-            return p;
+            return Normalize(p);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+    }
+    internal static Preferences Normalize(Preferences? p)
+    {
+        if (p?.Tiles is not { Length: 6 or Layout.Count } || p.Tiles.Any(t => t is null || t.Size is < 0 or > 2)
+            || p.Meters is not { Length: 3 } || !p.Meters.Contains(true) || p.Source is < 0 or > 2
+            || p.Bridge is null || p.HueKey is null || p.Plug is null || p.Certificate is null
+            || p.Location is { Name: null } or { Timezone: null }
+            || p.Pins is null || p.VlcPort is < 1 or > 65535) return new();
+        if (p.Tiles.Length == 6)
+        {
+            bool ordered = p.Tiles.Select(t => t.Position).Order().SequenceEqual(Enumerable.Range(0, 6));
+            p.Tiles = [..p.Tiles, new Tile { Enabled = p.Tiles.Any(t => t.Enabled), Position = ordered ? 6 : -1 }];
+        }
+        p.GitHubRepo ??= "";
+        if (p.MeterSeconds != 60) p.MeterSeconds = 30;
+        p.ApprovedModels ??= [];
+        if (!Enum.IsDefined(p.Theme)) p.Theme = ThemeMode.System;
+        p.Brightness = Math.Clamp(p.Brightness, 10, 100);
+        p.Model = SpeechModels.Find(p.Model).Id;
+        return p;
     }
 
     public void Save()

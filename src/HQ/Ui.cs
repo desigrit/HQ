@@ -20,7 +20,7 @@ internal static partial class Ui
 {
     public const string Accent = "FFC93C", Black = "26231E", White = "F8F9FA", Clear = "00000000";
     public static bool Dark;
-    public static string Bg => Dark ? "101114" : "DFE2E6";
+    public static string Bg => Dark ? "000000" : "DFE2E6";
     public static string Card => Dark ? "27292D" : "FAFAF9";
     public static string Ink => Dark ? "F6F7FA" : "202226";
     public static string Muted => Dark ? "BBC0CA" : "545B66";

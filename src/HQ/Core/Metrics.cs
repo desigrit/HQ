@@ -4,7 +4,12 @@ using System.Runtime.InteropServices;
 
 namespace HQ;
 
-public record Metrics(double Cpu, double Gpu, double Vram, double Down, double Up, string Adapter);
+public record Metrics(double Cpu, double Gpu, double Vram, double Down, double Up, string Adapter, double Capacity = 48)
+{
+    public DateTimeOffset At { get; init; } = DateTimeOffset.UtcNow;
+    public double MemoryLoad => Capacity > 0 ? Math.Clamp(Vram * 100 / Capacity, 0, 100) : double.NaN;
+    public string MemoryLabel => double.IsFinite(Vram) ? FormattableString.Invariant($"{Vram:0.0} G") : "N/A";
+}
 
 public sealed class Sampler : IDisposable
 {
@@ -53,7 +58,7 @@ public sealed class Sampler : IDisposable
         _gpu ??= new GpuSample();
         if (_gpu.Stale) { _gpu.Dispose(); _gpu = new GpuSample(); }
         var (g, v) = _gpu.Read();
-        return new(cpu, g, v, down, up, _gpu.Id);
+        return new(cpu, g, v, down, up, _gpu.Id, _gpu.Capacity);
     }
     public void Dispose() => _gpu?.Dispose();
 }
@@ -69,6 +74,8 @@ internal sealed unsafe class GpuSample : IDisposable
     [DllImport("pdh.dll")] static extern uint PdhCloseQuery(nint query);
     nint _device, _query, _load, _memory, _list;
     ulong _capacity;
+    const double GiB = 1L << 30;
+    public double Capacity => Math.Ceiling(_capacity / GiB);
     public string Id { get; private set; } = "";
     static nint Slot(nint obj, int i) => (*(nint**)obj)[i];
     public bool Stale => _list != 0 && ((delegate* unmanaged[Stdcall]<nint, byte>)Slot(_list, 5))(_list) != 0;
@@ -154,7 +161,7 @@ internal sealed unsafe class GpuSample : IDisposable
         ulong* usage = stackalloc ulong[2];
         var query = (delegate* unmanaged[Stdcall]<nint, int, nuint, void*, nuint, void*, int>)Slot(_device, 9);
         if (_capacity > 0 && query(_device, 2, 8, &input, 16, usage) >= 0) mem = usage[1];
-        return (Math.Clamp(gpu, 0, 100), _capacity > 0 ? Math.Clamp(mem * 100 / _capacity, 0, 100) : double.NaN);
+        return (Math.Clamp(gpu, 0, 100), _capacity > 0 ? Math.Clamp(mem, 0, _capacity) / GiB : double.NaN);
     }
     public void Dispose()
     {

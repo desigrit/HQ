@@ -272,7 +272,8 @@ internal sealed partial class MainWindow
         _stopButton = null; _captionStatus = null;
         if (!_boxes.TryGetValue(0, out var b)) return;
         double w = b.Width, h = b.Height;
-        double size = Math.Clamp(w * .055, 24, 33);
+        bool snug = Listening && w < 1030;
+        double size = snug ? 25 : Math.Clamp(w * .055, 24, 33);
         double buttonHeight = Math.Clamp(h * .27, 76, 102);
         double bandHeight = Math.Clamp(h * .20, 58, 76);
         double top = (h - size * 1.2 - 40 - buttonHeight - bandHeight) / 2;
@@ -286,14 +287,14 @@ internal sealed partial class MainWindow
         if (Listening)
         {
             _captionStatus = Text("", size, White, true);
-            _captionStatus.MaxWidth = 260;
+            _captionStatus.MaxWidth = snug ? 155 : 260;
             _captionStatus.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetLiveSetting(_captionStatus, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
             head.Children.Add(_captionStatus);
         }
         else head.Children.Add(Text("Live captions", size, White, true));
-        c.At(new Grid { Children = { head } }, Listening ? 41 : 0, Listening ? 35 : top,
-            Listening ? 322 : w, Listening ? 76 : size * 1.2);
+        c.At(new Grid { Children = { head } }, Listening ? snug ? 22 : 41 : 0, Listening ? snug ? 24 : 35 : top,
+            Listening ? snug ? 208 : 322 : w, Listening ? 76 : size * 1.2);
         if (_modelRequest && !Listening)
         {
             var model = SpeechModels.Find(_prefs.Model);
@@ -306,20 +307,20 @@ internal sealed partial class MainWindow
             c.At(Btn("Download", () => { _prefs.ApprovedModels.Add(model.Id); _modelRequest = false; Save(); Listen(); }, size: 21, bg: Accent, color: Black), w / 2 - 22, center + 20, 173, 60);
             return;
         }
-        double band = Listening ? 414 : Math.Min(425, w - 40);
-        double x = Listening ? w - 251 - band : (w - band) / 2;
-        double y = Listening ? 34 : h - top - bandHeight;
+        double band = Listening ? snug ? 342 : 414 : Math.Min(425, w - 40);
+        double x = Listening ? w - (snug ? 192 : 251) - band : (w - band) / 2;
+        double y = Listening ? snug ? 28 : 34 : h - top - bandHeight;
         if (Listening)
         {
-            bandHeight = 78;
-            var stop = c.At(Btn("Stop", StopListening, size: 31, bg: Accent, color: Black), w - 224, 34, 189, 78);
+            bandHeight = snug ? 68 : 78;
+            var stop = c.At(Btn("Stop", StopListening, size: snug ? 25 : 31, bg: Accent, color: Black), w - (snug ? 174 : 224), y, snug ? 150 : 189, bandHeight);
             _stopButton = stop;
             stop.CornerRadius = new(39);
             var square = Round(Black, 5); square.Width = square.Height = 22;
             ((StackPanel)stop.Content).Children.Insert(0, square);
             var lines = new StackPanel { Spacing = 20, VerticalAlignment = VerticalAlignment.Bottom };
-            _prior = Text("", 46, "C2C6CE").Type(450, -35); _prior.TextWrapping = TextWrapping.Wrap;
-            _speechText = Text("", 59, White, true).Type(540, -35); _speechText.TextWrapping = TextWrapping.Wrap;
+            _prior = Text("", snug ? 38 : 46, "C2C6CE").Type(450, -35); _prior.TextWrapping = TextWrapping.Wrap;
+            _speechText = Text("", snug ? 48 : 59, White, true).Type(540, -35); _speechText.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetLiveSetting(_speechText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
             lines.Children.Add(_prior); lines.Children.Add(_speechText);
             var reading = new Grid { MinHeight = h - 172, Children = { lines } };
@@ -348,7 +349,7 @@ internal sealed partial class MainWindow
                 CaptionsTile();
                 var active = c.Children.OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == Sources[source]);
                 if (active != null) Arrive(active, 5);
-            }, size: Math.Clamp(w * .045, 18, 25), bg: on ? "F1F2F4" : "414448", color: on ? "202226" : White);
+            }, size: snug ? 20 : Math.Clamp(w * .045, 18, 25), bg: on ? "F1F2F4" : "414448", color: on ? "202226" : White);
             button.Named(Sources[i]);
             AutomationProperties.SetItemStatus(button, on ? "Selected" : "");
             button.CornerRadius = new(bandHeight / 2);
