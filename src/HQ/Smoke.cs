@@ -100,8 +100,28 @@ internal sealed partial class MainWindow
                 await Task.Delay(250);
             }
             await _media.Read(Lifetime);
-            File.WriteAllText("smoke.ok", "All windows rendered.");
-            Close();
+            var trayAvailable = _tray.Registered;
+            if (trayAvailable)
+            {
+                if (AppWindow.IsShownInSwitchers) throw new Exception("Taskbar icon visible");
+                int registrations = _tray.Registrations;
+                _tray.TestRestart();
+                await Task.Delay(450);
+                if (!_tray.Registered || _tray.Registrations <= registrations || AppWindow.IsShownInSwitchers)
+                    throw new Exception("Tray recovery");
+            }
+            AppWindow.Hide();
+            _tray.TestMenu(0);
+            await Task.Delay(300);
+            if (!AppWindow.IsVisible) throw new Exception("Show HQ");
+            _tray.TestMenu(1);
+            await Task.Delay(350);
+            if (_settings == null) throw new Exception("Tray settings");
+            Closed += (_, _) =>
+            {
+                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Windows, tray menu and exit passed. Explorer registration and recovery: " + trayAvailable);
+            };
+            _tray.TestMenu(3);
         }
         catch (Exception ex) { File.WriteAllText("crash.txt", ex.ToString()); Environment.Exit(1); }
     }

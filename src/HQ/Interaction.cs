@@ -159,85 +159,78 @@ internal sealed partial class MainWindow
     bool _modelRequest, _captionLayout;
     static readonly string[] Sources = ["Microphone", "PC audio", "Both"];
 
-    void CaptionHeading(Canvas c, double width, double top)
-    {
-        var head = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = Listening ? HorizontalAlignment.Left : HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 13
-        };
-        var mark = SunnoMark();
-        mark.Width = mark.Height = 58;
-        head.Children.Add(mark);
-        var copy = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        copy.Children.Add(Text("Live Captions", 29, Ink, true));
-        var credit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
-        credit.Children.Add(Text("powered by", 18, Muted));
-        credit.Children.Add(Text("Sunno", 18, SunnoText, true));
-        copy.Children.Add(credit);
-        head.Children.Add(copy);
-        c.At(new Grid { Children = { head } }, Listening ? 35 : 0, top, Listening ? 316 : width, 66);
-    }
-
     void CaptionsTile()
     {
         var c = _panels[0]; c.Children.Clear();
         _captionLayout = Listening;
         if (!_boxes.TryGetValue(0, out var b)) return;
         double w = b.Width, h = b.Height;
-        double top = (h - 242) / 2;
-        CaptionHeading(c, w, Listening ? 29 : top);
+        double size = Math.Clamp(w * .055, 24, 33);
+        double buttonHeight = Math.Clamp(h * .27, 76, 102);
+        double bandHeight = Math.Clamp(h * .20, 58, 76);
+        double top = (h - size * 1.2 - 40 - buttonHeight - bandHeight) / 2;
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14,
+            HorizontalAlignment = Listening ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center };
+        var wave = Wave(false, Listening ? Accent : "C7CBD4");
+        wave.Width = size * 1.2; wave.Height = size;
+        head.Children.Add(wave);
+        head.Children.Add(Text(Listening ? "Listening" : "Live captions", size, White, true));
+        c.At(new Grid { Children = { head } }, Listening ? 41 : 0, Listening ? 35 : top,
+            Listening ? 322 : w, Listening ? 76 : size * 1.2);
         if (_modelRequest && !Listening)
         {
             var model = SpeechModels.Find(_prefs.Model);
-            double center = (h + 70) / 2;
-            c.Label("Download " + model.Title + "?", 10, center - 83, w - 20, 43, w < 480 ? 21 : 28, Ink, true, TextAlignment.Center);
-            c.Label($"About {model.Size}  ·  Runs on this PC", 8, center - 40, w - 16, 36, w < 480 ? 17 : 20, Muted, false, TextAlignment.Center);
-            c.At(Btn("Cancel", () => { _modelRequest = false; CaptionsTile(); }, size: 20, bg: SunnoPad), w / 2 - 151, center + 16, 115, 60);
-            c.At(Btn("Download", () => { _prefs.ApprovedModels.Add(model.Id); _modelRequest = false; Save(); Listen(); }, size: 21, bg: Sunno, color: SunnoOn), w / 2 - 22, center + 16, 173, 60);
+            double center = h / 2 + 20;
+            c.Label("Download " + model.Title + "?", 10, center - 74, w - 20, 43, w < 480 ? 21 : 28, White, true, TextAlignment.Center);
+            c.Label($"About {model.Size}  ·  Runs on this PC", 8, center - 33, w - 16, 36, w < 480 ? 17 : 20, "C7CBD4", false, TextAlignment.Center);
+            c.At(Btn("Cancel", () => { _modelRequest = false; CaptionsTile(); }, size: 20, bg: "414448", color: White), w / 2 - 151, center + 20, 115, 60);
+            c.At(Btn("Download", () => { _prefs.ApprovedModels.Add(model.Id); _modelRequest = false; Save(); Listen(); }, size: 21, bg: Accent, color: Black), w / 2 - 22, center + 20, 173, 60);
             return;
         }
-        double band = Math.Min(Listening ? 444 : 416, w - 48);
-        double x = (w - band) / 2;
-        double y = Listening ? 31 : top + 180;
+        double band = Listening ? 414 : Math.Min(425, w - 40);
+        double x = Listening ? w - 251 - band : (w - band) / 2;
+        double y = Listening ? 34 : h - top - bandHeight;
         if (Listening)
         {
-            var stop = c.At(Btn("Stop", StopListening, size: 30, bg: Sunno, color: SunnoOn), w - 218, 26, 182, 72);
-            stop.CornerRadius = new(36);
-            var square = Round(SunnoOn, 5); square.Width = square.Height = 22;
+            bandHeight = 78;
+            var stop = c.At(Btn("Stop", StopListening, size: 31, bg: Accent, color: Black), w - 224, 34, 189, 78);
+            stop.CornerRadius = new(39);
+            var square = Round(Black, 5); square.Width = square.Height = 22;
             ((StackPanel)stop.Content).Children.Insert(0, square);
-            var lines = new StackPanel { Spacing = 19, VerticalAlignment = VerticalAlignment.Bottom };
-            _prior = Text("", 43, Muted); _prior.TextWrapping = TextWrapping.Wrap;
-            _speechText = Text("", 59, Ink, true); _speechText.TextWrapping = TextWrapping.Wrap;
+            var lines = new StackPanel { Spacing = 20, VerticalAlignment = VerticalAlignment.Bottom };
+            _prior = Text("", 46, "C2C6CE").Type(450, -35); _prior.TextWrapping = TextWrapping.Wrap;
+            _speechText = Text("", 59, White, true).Type(540, -35); _speechText.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetLiveSetting(_speechText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
             lines.Children.Add(_prior); lines.Children.Add(_speechText);
-            var reading = new Grid { MinHeight = h - 162, Children = { lines } };
-            _scroll = c.At(Scroll(reading), 40, 122, w - 80, h - 162);
+            var reading = new Grid { MinHeight = h - 172, Children = { lines } };
+            _scroll = c.At(Scroll(reading), 41, 127, w - 82, h - 172);
             UpdateWords();
         }
         else
         {
-            var listen = Btn("Listen", Listen, "\uE720", 34, Sunno, SunnoOn);
-            listen.CornerRadius = new(40);
-            c.At(listen, x, top + 86, band, 78);
+            double width = Math.Min(344, w * .86);
+            var listen = Btn("Listen", Listen, "\uE720", Math.Clamp(w * .063, 28, 42), Accent, "282116");
+            ((StackPanel)listen.Content).Spacing = 15;
+            listen.CornerRadius = new(buttonHeight / 2);
+            c.At(listen, (w - width) / 2, top + size * 1.2 + 20, width, buttonHeight);
         }
-        c.At(Round(SunnoPad, 33), x, y, band, 62);
-        double[] fractions = [.414, .344, .242];
-        double at = x + 5;
+        c.At(Round("414448", bandHeight / 2), x, y, band, bandHeight);
+        double at = x + 6;
         for (int i = 0; i < 3; i++)
         {
             int source = i; bool on = _prefs.Source == i;
-            double width = (band - 10) * fractions[i];
-            var button = Btn(Sources[i], () =>
+            double width = (band - 12) * (i == 1 ? 1.45 : 1) / 3.45;
+            var button = Btn(i == 0 ? "Mic" : Sources[i], () =>
             {
                 if (_prefs.Source == source) return;
                 _prefs.Source = source; Save();
                 if (Listening) _speech.Start(source, _speech.CurrentModel);
                 CaptionsTile();
-            }, size: Math.Min(21, band / 18.8), bg: on ? (Dark ? "41665C" : "FFFFFF") : SunnoPad, color: on ? (Dark ? White : SunnoText) : Muted);
-            c.At(button, at, y + 5, width, 52);
+            }, size: Math.Clamp(w * .045, 18, 25), bg: on ? "F1F2F4" : "414448", color: on ? "202226" : White);
+            button.Named(Sources[i]);
+            button.CornerRadius = new(bandHeight / 2);
+            c.At(button, at, y + 6, width, bandHeight - 12);
             at += width;
         }
     }

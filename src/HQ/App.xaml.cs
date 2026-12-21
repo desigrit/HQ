@@ -44,6 +44,7 @@ internal sealed partial class MainWindow : Window
     readonly Canvas[] _panels = new Canvas[6];
     readonly CancellationTokenSource _life = new();
     readonly Speech _speech;
+    readonly TrayIcon _tray;
     readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly UISettings _ui = new();
     readonly Viewbox _screen;
@@ -65,6 +66,7 @@ internal sealed partial class MainWindow : Window
     {
         Title = "HQ";
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "HQ.ico"));
+        AppWindow.IsShownInSwitchers = false;
         _speech = new Speech(Post);
         _speech.Changed += SpeechChanged; _speech.Failed += Notice;
         _stage.Children.Add(_board);
@@ -91,11 +93,16 @@ internal sealed partial class MainWindow : Window
             if (App.Testing) _ = SmokeTest();
             else StartServices();
         };
+        TargetDisplay();
+        _tray = new TrayIcon(this, () =>
+        {
+            if (_draft != null) { Notice("Save or cancel tile sizes before opening Settings."); return; }
+            if (_settings == null) Settings(0);
+        });
         Closed += (_, _) =>
         {
-            _closed = true; _clock.Stop(); _life.Cancel(); _speech.Dispose(); StopServices();
+            _closed = true; _tray.Dispose(); _clock.Stop(); _life.Cancel(); _speech.Dispose(); StopServices();
         };
-        TargetDisplay();
         if (App.Testing) AppWindow.ResizeClient(new SizeInt32(1920, 720));
     }
 
@@ -123,6 +130,7 @@ internal sealed partial class MainWindow : Window
         int w = Math.Min(1600, (int)(r.Width * .85)), h = Math.Min((int)(r.Height * .83), (int)(w * .375) + 42);
         AppWindow.MoveAndResize(new RectInt32(r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2, w, h));
         if (full) AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+        AppWindow.IsShownInSwitchers = false;
     }
     void ToggleFull()
     {
@@ -176,8 +184,8 @@ internal sealed partial class MainWindow : Window
         var c = _bar; c.Children.Clear();
         int h = _compact ? _boxes[5].Height + 8 : 84;
         c.Place(0, 0, 1920, h);
-        _time = c.Label(DateTime.Now.ToString("HH:mm"), 30, _compact ? 4 : 0, 115, _compact ? 44 : h, 36, Ink, true);
-        _date = c.Label(DateTime.Now.ToString("ddd, MMM d"), _compact ? 30 : 139, _compact ? 45 : 3, _compact ? 153 : 300, _compact ? 32 : h, _compact ? 18 : 22, Muted);
+        _time = c.Label(DateTime.Now.ToString("HH:mm"), 30, _compact ? 4 : 0, 115, _compact ? 44 : h, 36, Ink, true).Type(620, -45);
+        _date = c.Label(DateTime.Now.ToString("ddd, MMM d"), _compact ? 30 : 129, _compact ? 45 : 6, _compact ? 153 : 300, _compact ? 32 : h, _compact ? 19 : 22, Muted).Type(530, -18);
         bool editing = _draft != null;
         if (editing)
         {
@@ -188,11 +196,11 @@ internal sealed partial class MainWindow : Window
             () => { if (_draft != null) FinishEdit(true); else BeginEdit(); }, 25, editing ? Accent : Card, editing ? Black : Ink);
         edit.IsEnabled = !Listening && Tiles.Count(t => t.Enabled) > 1;
         edit.Opacity = edit.IsEnabled ? 1 : .4;
-        edit.CornerRadius = new(29);
-        c.At(edit, 1654, (h - 58) / 2, 58, 58);
-        var settings = Btn("Settings", () => Settings(0), "\uE713", 23, Card);
-        settings.CornerRadius = new(29);
-        c.At(settings, 1724, (h - 58) / 2, 178, 58).IsEnabled = !editing;
+        edit.CornerRadius = new(33);
+        c.At(edit, 1638, (h - 66) / 2, 66, 66);
+        var settings = Btn("Settings", () => Settings(0), "\uE713", 26, Card);
+        settings.CornerRadius = new(33);
+        c.At(settings, 1718, (h - 66) / 2, 182, 66).IsEnabled = !editing;
     }
 
     void Relayout(bool animate = true)
@@ -216,7 +224,7 @@ internal sealed partial class MainWindow : Window
             }
             frame.Show(true);
             frame.IsHitTestVisible = _draft == null;
-            frame.Background = Brush(i == 0 ? SunnoFace : i == 5 && _compact ? Bg : Card);
+            frame.Background = Brush(i == 0 ? CaptionFace : i == 5 && _compact ? Bg : Card);
             _panels[i].Width = b.Width; _panels[i].Height = b.Height;
             _panels[i].Clip = new RectangleGeometry { Rect = new(0, 0, b.Width, b.Height) };
             if (animate && Motion) Move(frame, old.GetValueOrDefault(i), b);

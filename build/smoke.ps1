@@ -13,3 +13,4 @@ if ($p.ExitCode -ne 0 -or !(Test-Path "$folder/smoke.ok")) {
       Where-Object { $_.Message -like '*HQ.exe*' } | Select-Object -First 4 | Format-List Message
     throw "Window test failed with exit code $($p.ExitCode)."
 }
+Get-Content "$folder/smoke.ok"
