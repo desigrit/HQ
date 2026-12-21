@@ -80,6 +80,20 @@ internal sealed partial class MainWindow
                 new Contribution(today.AddDays(i - 364), rng.Next(4) == 0 ? 0 : rng.Next(1, 22))).ToArray()),
                 [new("desigrit/HQ",1,"Windows","main","in_progress",DateTimeOffset.Now),
                  new("desigrit/Sunno",2,"Release","main","success",DateTimeOffset.Now)], false);
+            void CheckCalendar()
+            {
+                var children = _panels[Layout.GitHub].Children;
+                var blocks = children.OfType<Border>().Where(b => ToolTipService.GetToolTip(b) != null).ToArray();
+                int expectedDays = 11 * 7 + (int)today.DayOfWeek + 1;
+                if (blocks.Length != expectedDays || blocks.Select(b => Canvas.GetLeft(b)).Distinct().Count() != 12 ||
+                    blocks.Any(b => b.Width != b.Height || b.Width <= 0))
+                    throw new Exception("Expected 12 weeks of square GitHub cells through today");
+                var total = _builds!.User.Calendar.TakeLast(expectedDays).Sum(d => d.Count);
+                var labels = children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>())
+                    .Where(t => !t.IsTextTrimmed).Select(t => t.Text).ToArray();
+                if (!labels.Contains("Last 12 weeks") || !labels.Contains($"{total:N0}"))
+                    throw new Exception("GitHub summary must match the visible dates");
+            }
             await Press(_panels[0], "Listen");
             if (!_modelRequest || Listening) throw new Exception("First Listen needs approval");
             await Press(_panels[0], "Cancel");
@@ -233,6 +247,7 @@ internal sealed partial class MainWindow
             Relayout(false);
             await Capture("dark");
             CheckHeaders();
+            CheckCalendar();
             if (Bg != "000000" || _boxes.Count != 7 || _panels[6].Children.OfType<Button>().Count() != 2)
                 throw new Exception("Black dashboard or builds");
             await Press(_quickControls!, "Peripheral batteries"); await Capture("dark-batteries");
@@ -241,11 +256,13 @@ internal sealed partial class MainWindow
             CloseQuickPanel();
             await Press(_panels[5], "Show 60 seconds of history");
             await Press(_panels[0], "Listen"); await Capture("seven-listening");
+            CheckCalendar();
             if (_boxes[5].X + _boxes[5].Width >= Canvas.GetLeft(_quickControls!)) throw new Exception("Quick controls overlap");
             await Press(_panels[0], "Stop");
             Layout.Resize(Tiles, 6, false, 345);
             Layout.Resize(Tiles, 6, true, Layout.MinHeight);
             Relayout(false); await Capture("compact-github");
+            CheckCalendar();
             if (_panels[6].Children.OfType<Button>().Count() != 1 || _boxes[6].Height != Layout.MinHeight)
                 throw new Exception("Compact GitHub layout");
             Tiles[6].Preset(1);

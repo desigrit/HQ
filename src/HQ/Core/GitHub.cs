@@ -29,6 +29,11 @@ internal record BuildMonitor(Account User, Build[] Runs, bool Partial);
 
 internal sealed class GitHub
 {
+    internal const int CalendarWeeks = 12;
+    // Include the current (possibly partial) week as the rightmost column.
+    internal static DateOnly CalendarStart(DateOnly latest) =>
+        latest.AddDays(-(int)latest.DayOfWeek - 7 * (CalendarWeeks - 1));
+
     const string Query = "query { viewer { login repositories(first: 6, ownerAffiliations:[OWNER], orderBy:{field:PUSHED_AT,direction:DESC}, isArchived:false) { nodes { nameWithOwner } } contributionsCollection { contributionCalendar { weeks { contributionDays { date contributionCount } } } } } }";
     static readonly Regex Repository = new(@"^[a-z0-9][a-z0-9-]{0,38}/[a-z0-9_.-]{1,100}\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     internal static bool Valid(string path) => Repository.IsMatch(path) && path.Split('/')[1] is not ("." or "..");

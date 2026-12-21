@@ -64,6 +64,12 @@ Assert(GitHub.Valid("desigrit/HQ") && !GitHub.Valid("../example") && !GitHub.Val
     && !GitHub.Valid("owner/repo?bad=true") && !GitHub.Valid("o/r/p"), "repository input");
 var account=GitHub.ParseAccount("""{"data":{"viewer":{"login":"dev","repositories":{"nodes":[{"nameWithOwner":"dev/HQ"}]},"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"date":"2026-12-21","contributionCount":11}]}]}}}}}""");
 Assert(account.Calendar.Single().Count == 11 && account.Repositories.Single()=="dev/HQ", "GitHub contribution calendar");
+for (int offset = 0; offset < 7; offset++)
+{
+    var latestDay = new DateOnly(2027, 1, 3).AddDays(offset);
+    Assert(GitHub.CalendarStart(latestDay) == new DateOnly(2026, 10, 18), "12 calendar weeks across New Year");
+}
+Assert(GitHub.CalendarStart(new DateOnly(2027, 1, 10)) == new DateOnly(2026, 10, 25), "GitHub window advances on Sunday");
 var runs=GitHub.ParseRuns("dev/HQ","""{"workflow_runs":[{"id":34,"name":"Build","created_at":"2026-12-21T10:00:00Z","status":"completed","conclusion":"success","head_branch":"main"},{"id":33,"name":"Build","created_at":"2026-12-21T09:20:00Z","status":"in_progress","conclusion":null,"head_branch":"test"}]}""");
 var latest=GitHub.Latest(runs.Concat(runs));
 Assert(latest.Length==2 && latest[0].Active && latest[1].Label=="Passed" && latest[1].Link.AbsoluteUri=="https://github.com/dev/HQ/actions/runs/34", "active run priority and links");
