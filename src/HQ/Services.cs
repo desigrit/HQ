@@ -20,7 +20,8 @@ internal sealed partial class MainWindow
         _ = Task.Run(MonitorLoop);
         _ = Repeat(AudioRead, _audioSignal, 5000);
         _ = Repeat(ChargeRead, _batterySignal, 60000);
-        _ = Repeat(GitHubRead, _gitSignal, 60000);
+        _ = Repeat(GitHubRead, _gitSignal, () =>
+            _githubError != null ? 60000 : _builds?.Runs.Any(r => r.Active) == true ? 15000 : 30000);
         _ = Repeat(MediaUpdate, _mediaSignal, 1600);
         _ = Repeat(WeatherUpdate, _weatherSignal, 600000);
         _ = Repeat(PowerUpdate, _powerSignal, 2000);
@@ -30,14 +31,15 @@ internal sealed partial class MainWindow
     {
         _bridgeLife?.Cancel(); _hue?.Dispose(); _shelly?.Dispose(); _media.Invalidated -= WakeMedia; _media.Dispose();
     }
-    async Task Repeat(Func<Task> read, SemaphoreSlim signal, int period)
+    Task Repeat(Func<Task> read, SemaphoreSlim signal, int period) => Repeat(read, signal, () => period);
+    async Task Repeat(Func<Task> read, SemaphoreSlim signal, Func<int> period)
     {
         while (!_closed)
         {
             try
             {
                 await read();
-                await signal.WaitAsync(period, Lifetime);
+                await signal.WaitAsync(period(), Lifetime);
                 await Task.Delay(80, Lifetime);
             }
             catch (OperationCanceledException) when (_closed) { return; }

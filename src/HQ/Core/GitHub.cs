@@ -8,11 +8,13 @@ internal record Contribution(DateOnly Day, int Count);
 internal record Account(string Name, string[] Repositories, Contribution[] Calendar);
 internal record Build(string Repo, long Id, string Workflow, string Branch, string Status, DateTimeOffset Created)
 {
+    public bool Building => Status == "in_progress";
     public bool Active => Status is "in_progress" or "queued" or "waiting" or "pending" or "requested";
+    public bool Failed => Status is "failure" or "timed_out";
     public string Label => Status switch
     {
         "success" => "Passed",
-        "in_progress" => "Running",
+        "in_progress" => "Building",
         "failure" => "Failed",
         "cancelled" => "Canceled",
         "timed_out" => "Timeout",
@@ -108,8 +110,20 @@ internal sealed class GitHub
                 Field("status") == "completed" ? Field("conclusion") : Field("status"), r.GetProperty("created_at").GetDateTimeOffset());
         }).ToArray();
     }
-    internal static Build[] Latest(IEnumerable<Build> builds) => builds.OrderByDescending(b => b.Created)
-        .DistinctBy(b => (b.Repo, b.Workflow, b.Branch)).OrderByDescending(b => b.Active).ThenByDescending(b => b.Created).Take(6).ToArray();
+    // A newer queued run can share its branch with the build still in progress.
+    internal static Build[] Latest(IEnumerable<Build> builds) => builds.OrderByDescending(b => b.Building)
+        .ThenByDescending(b => b.Created).DistinctBy(b => (b.Repo, b.Workflow, b.Branch))
+        .OrderByDescending(b => b.Building).ThenByDescending(b => b.Active).Take(6).ToArray();
+
+    // Only play a result for a transition observed on the same run. A missing run
+    // (or a repository disappearing from the list) tells us nothing about its result.
+    internal static Build? Finished(Build[] previous, Build[] current)
+    {
+        if (current.Any(b => b.Building)) return null;
+        return current.Where(b => b.Failed || b.Status == "success")
+            .Where(b => previous.Any(old => old.Building && old.Repo == b.Repo && old.Id == b.Id))
+            .OrderByDescending(b => b.Failed).FirstOrDefault();
+    }
 
     public async Task<BuildMonitor> Read(string pinned, CancellationToken token)
     {

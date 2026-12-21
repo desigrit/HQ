@@ -70,7 +70,9 @@ System info places CPU and GPU percentages on one timeline. The dashed VRAM line
 
 ### GitHub
 
-Sign in to [GitHub CLI](https://cli.github.com/) with `gh auth login` on this PC. The card checks GitHub Actions every minute for your six most recently pushed repositories, with active builds first. Tap a run to see it on GitHub. To follow one repository, enter `owner/repository` under **Settings > Devices > GitHub** and tap **Save**. Clear the field to return to the automatic list.
+Sign in to [GitHub CLI](https://cli.github.com/) with `gh auth login` on this PC. The card checks GitHub Actions every 30 seconds for your six most recently pushed repositories, or every 15 seconds while a run is active. Tap a run to see it on GitHub. To follow one repository, enter `owner/repository` under **Settings > Devices > GitHub** and tap **Save**. Clear the field to return to the automatic list.
+
+When a build starts, golden lights travel along the branches and around the edge of the card. Once the last running build finishes, the border briefly glows mint for success or coral for failure. Queued runs stay still. Turn off **Settings > Display > Animations** to keep the status labels without motion.
 
 The calendar and contribution total cover the current week and the previous 11 weeks across the signed-in account’s repositories. Each column starts on Sunday. Resizing the card keeps all 12 weeks in view. HQ refreshes the calendar every ten minutes through the CLI. Turning the card off in Settings stops polling.
 

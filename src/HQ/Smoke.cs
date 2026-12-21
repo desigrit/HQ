@@ -42,7 +42,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            async Task Capture(string name, int delay = 720)
+            async Task<byte[]> Capture(string name, int delay = 720)
             {
                 await Task.Delay(delay);
                 var bmp = new RenderTargetBitmap();
@@ -56,6 +56,7 @@ internal sealed partial class MainWindow
                 var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras);
                 encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)bmp.PixelWidth, (uint)bmp.PixelHeight, 96, 96, bytes);
                 await encoder.FlushAsync();
+                return bytes;
             }
             if (VerifyThemeRestart)
             {
@@ -245,11 +246,53 @@ internal sealed partial class MainWindow
             foreach (var tile in _prefs.Tiles) tile.Preset(1);
             Tiles[6].Enabled = true;
             Relayout(false);
-            await Capture("dark");
+            var gold = await Capture("dark");
             CheckHeaders();
             CheckCalendar();
             if (Bg != "000000" || _boxes.Count != 7 || _panels[6].Children.OfType<Button>().Count() != 2)
                 throw new Exception("Black dashboard or builds");
+            var flow = _branchFlow ?? throw new Exception("Missing GitHub animation");
+            var liveBuilds = _builds!;
+            int frames = flow.Frames;
+            ApplyBuilds(liveBuilds, null);
+            var moved = await Capture("branch-motion", 570);
+            if (_branchFlow != flow || frames == 0 || flow.Frames <= frames || _gitLayers.Children[0].IsHitTestVisible)
+                throw new Exception("Branch animation did not advance continuously behind the controls");
+            var box = _boxes[Layout.GitHub];
+            int hot = 0, changed = 0;
+            for (int y = 0; y < box.Height; y++)
+            for (int x = 0; x < box.Width; x++)
+            {
+                if (x >= 3 && x < box.Width-3 && y >= 3 && y < box.Height-3) continue;
+                int offset = ((y + box.Y) * 1920 + box.X + x) * 4;
+                if (gold[offset+2] - gold[offset] > 36) hot++;
+                if (Math.Abs(gold[offset+2] - moved[offset+2]) > 24) changed++;
+            }
+            if (hot < 80 || changed < 50) throw new Exception($"Missing moving gold border ({hot} gold, {changed} changed)");
+            File.WriteAllText("branch.ok", $"Gold border pixels {hot}, changed pixels {changed}, frames advanced {flow.Frames - frames}.");
+            void BuildStatus(string status) => ApplyBuilds(liveBuilds with
+                { Runs = [liveBuilds.Runs[0] with { Status = status }, liveBuilds.Runs[1]] }, null);
+            BuildStatus("success");
+            await Capture("branch-passed", 300);
+            if (_branchFlow?.Finishing != true) throw new Exception("No success transition");
+            await Task.Delay(1450);
+            if (_branchFlow != null || _gitLayers.Children.Count != 1) throw new Exception("Completed build kept animating");
+            BuildStatus("queued");
+            if (_branchFlow != null) throw new Exception("Queued run lit up before starting");
+            BuildStatus("in_progress");
+            await Task.Delay(430);
+            BuildStatus("failure");
+            await Capture("branch-failed", 320);
+            if (_branchFlow?.Finishing != true) throw new Exception("No failure transition");
+            Ui.Animations = _prefs.Animations = false;
+            BuildStatus("in_progress");
+            if (_branchFlow != null) throw new Exception("Branch flow ignored reduced motion");
+            await Capture("branch-static", 200);
+            Ui.Animations = _prefs.Animations = true; GitHubTile();
+            await Task.Delay(360);
+            ApplyBuilds(null, "Offline");
+            if (_branchFlow != null) throw new Exception("Stale offline run still animating");
+            ApplyBuilds(liveBuilds, null);
             await Press(_quickControls!, "Peripheral batteries"); await Capture("dark-batteries");
             CloseQuickPanel();
             await Press(_quickControls!, "Audio output"); await Capture("dark-audio");
@@ -273,6 +316,7 @@ internal sealed partial class MainWindow
             Layout.Resize(Tiles, 5, false, 345);
             Relayout(false);
             await Capture("mixed-headers");
+            if (_branchFlow != null) throw new Exception("Hidden GitHub card still animating");
             CheckHeaders();
             if (_plots[2]!.Width < 300) throw new Exception("Narrow network graph should use the whole row");
             if (_numbers.Any(t => t == null || t.IsTextTrimmed)) throw new Exception("Clipped narrow readings");

@@ -73,6 +73,17 @@ Assert(GitHub.CalendarStart(new DateOnly(2027, 1, 10)) == new DateOnly(2026, 10,
 var runs=GitHub.ParseRuns("dev/HQ","""{"workflow_runs":[{"id":34,"name":"Build","created_at":"2026-12-21T10:00:00Z","status":"completed","conclusion":"success","head_branch":"main"},{"id":33,"name":"Build","created_at":"2026-12-21T09:20:00Z","status":"in_progress","conclusion":null,"head_branch":"test"}]}""");
 var latest=GitHub.Latest(runs.Concat(runs));
 Assert(latest.Length==2 && latest[0].Active && latest[1].Label=="Passed" && latest[1].Link.AbsoluteUri=="https://github.com/dev/HQ/actions/runs/34", "active run priority and links");
+var running = latest[0];
+var queued = running with { Id = 42, Status = "queued", Created = running.Created.AddMinutes(1) };
+var passed = running with { Status = "success" };
+var failedBuild = running with { Status = "failure" };
+Assert(running.Building && running.Label == "Building" && !queued.Building && !passed.Building, "only executing runs light the card");
+Assert(GitHub.Latest([queued, running, passed]).First() == running, "a queued build cannot hide a running build");
+Assert(GitHub.Finished([running], [passed]) == passed && GitHub.Finished([running], [failedBuild]) == failedBuild, "matching run result");
+Assert(GitHub.Finished([running], [failedBuild with { Repo = "another/HQ" }]) == null &&
+    GitHub.Finished([queued], [failedBuild]) == null && GitHub.Finished([running], []) == null, "no false finish on missing builds or repo changes");
+Assert(GitHub.Finished([running], [passed, queued with { Status = "in_progress" }]) == null &&
+    GitHub.Finished([running], [running with { Status = "cancelled" }]) == null, "overlapping and cancelled runs");
 Assert(Layout.Time(new DateTime(2026, 12, 21, 3, 3, 0)) == "3:03 AM" &&
     Layout.Time(new DateTime(2026, 12, 21, 15, 3, 0)) == "3:03 PM" &&
     Layout.Time(new DateTime(2026, 12, 21, 12, 0, 0)) == "12:00 PM" &&
