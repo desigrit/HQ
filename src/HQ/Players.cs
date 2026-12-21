@@ -17,54 +17,73 @@ internal sealed partial class MainWindow
         c.At(Btn(action, () => Settings(page), size: 20), b.Width / 2 - 113, y + 104, 226, 55);
     }
 
-    static Canvas Sky(int code, double size)
+    // Original artwork uses a 120 by 100 view box shared by current conditions and the four slots.
+    static Viewbox Sky(int code, double width)
     {
-        var c = new Canvas { Width = size, Height = size };
-        bool rain = code >= 51 && code < 71 || code >= 80 && code < 85 || code >= 95;
+        var c = new Canvas { Width = 120, Height = 100 };
+        bool rain = code is >= 51 and < 71 or >= 80 and < 85 or >= 95;
         bool snow = code is >= 71 and <= 77 or 85 or 86;
-        void Disc(double x, double y, double d, string color) => c.At(new Ellipse { Fill = Brush(color) }, x * size, y * size, d * size, d * size);
-        void Stroke(double x, double y, double a, double b, double thick, string color) => c.Children.Add(new Line
+        bool fog = code is 45 or 48;
+        static LinearGradientBrush Shade(string first, string last, string? middle = null)
         {
-            X1 = x * size,
-            Y1 = y * size,
-            X2 = a * size,
-            Y2 = b * size,
-            Stroke = Brush(color),
-            StrokeThickness = Math.Max(1.8, size * thick),
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round
-        });
+            var brush = new LinearGradientBrush { StartPoint = new(.25, 0), EndPoint = new(.6, 1) };
+            brush.GradientStops.Add(new GradientStop { Color = Brush(first).Color, Offset = 0 });
+            if (middle != null) brush.GradientStops.Add(new GradientStop { Color = Brush(middle).Color, Offset = .54 });
+            brush.GradientStops.Add(new GradientStop { Color = Brush(last).Color, Offset = 1 });
+            return brush;
+        }
+        void Stroke(double x, double y, double a, double b, double thick, string color) =>
+            c.Children.Add(new Line { X1 = x, Y1 = y, X2 = a, Y2 = b, Stroke = Brush(color),
+                StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        void Cloud(double x, double y, double scale, bool back)
+        {
+            var bank = new PathFigure { StartPoint = new(27, 84), IsClosed = true };
+            void Arc(double r, double ax, double ay, bool large = false) => bank.Segments.Add(new ArcSegment
+            {
+                Size = new(r, r), Point = new(ax, ay), SweepDirection = SweepDirection.Clockwise, IsLargeArc = large
+            });
+            Arc(19, 25, 46); Arc(26.5, 76, 50); Arc(17, 79, 84, true);
+            c.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+            {
+                Data = new PathGeometry { Figures = { bank } },
+                Fill = back ? Shade("D2DEEF", "869EBB") : Dark ? Shade("FFFFFF", "BDCDE2", "E6EEF8") : Shade("E2EEFC", "89A6C5"),
+                RenderTransform = new CompositeTransform { ScaleX = scale, ScaleY = scale, TranslateX = x, TranslateY = y }
+            });
+        }
         if (code < 3)
         {
-            double x = code == 0 ? .5 : .63, y = code == 0 ? .5 : .39, r = code == 0 ? .267 : .20;
-            for (int j = 0; j < 8; j++)
+            double x = code == 0 ? 60 : 78, y = code == 0 ? 50 : 39, s = code == 0 ? 1.02 : .84;
+            for (int i = 0; i < 8; i++)
             {
-                double angle = j * Math.PI / 4, dx = Math.Cos(angle), dy = Math.Sin(angle);
-                Stroke(x + dx * (r + .078), y + dy * (r + .078), x + dx * (r + .16), y + dy * (r + .16), .049, "E9A42E");
+                double angle = i * Math.PI / 4, dx = Math.Cos(angle) * s, dy = Math.Sin(angle) * s;
+                Stroke(x + dx * 34, y + dy * 34, x + dx * 42, y + dy * 42, 5 * s, "FBB732");
             }
-            Disc(x - r, y - r, r * 2, "FFC34C");
+            c.At(new Ellipse { Fill = Shade("FFDF71", "FF9F26") }, x - s * 27, y - s * 27, s * 54, s * 54);
+            if (code > 0) Cloud(0, 0, 1, false);
         }
-        if (code > 0)
+        else if (rain || snow || fog)
         {
-            double y = rain || snow || code is 45 or 48 ? .06 : code < 3 ? .255 : .18;
-            Point P(double x, double dy) => new(x * size, (y + dy) * size);
-            var cloud = new PathFigure { StartPoint = P(.265, .62), IsClosed = true };
-            void Curve(double ax, double ay, double bx, double by, double ex, double ey) =>
-                cloud.Segments.Add(new BezierSegment { Point1 = P(ax, ay), Point2 = P(bx, by), Point3 = P(ex, ey) });
-            Curve(-.004, .62, -.036, .26, .198, .21);
-            Curve(.255, -.085, .698, -.051, .732, .235);
-            Curve(1.02, .235, 1.018, .62, .752, .62);
-            var mist = new LinearGradientBrush { StartPoint = new(.4, 0), EndPoint = new(.6, 1) };
-            mist.GradientStops.Add(new GradientStop { Color = Brush(Dark ? "E2ECF5" : "B2C9DF").Color, Offset = 0 });
-            mist.GradientStops.Add(new GradientStop { Color = Brush(Dark ? "A8BFD4" : "7798B7").Color, Offset = 1 });
-            c.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = new PathGeometry { Figures = { cloud } }, Fill = mist });
-            if (rain || snow)
-                for (int j = 0; j < 3; j++)
-                    if (snow) Disc(.23 + j * .23, .74 + (j % 2) * .09, .09, Blue);
-                    else Stroke(.3 + j * .22, .75, .25 + j * .22, .88, .053, Blue);
-            if (code is 45 or 48) { Stroke(.14, .77, .76, .77, .05, Muted); Stroke(.28, .89, .86, .89, .05, Muted); }
+            Cloud(33, -5, .8, true); Cloud(3, -7, .92, false);
+            if (fog) { Stroke(27, 79, 94, 79, 5, Muted); Stroke(36, 91, 83, 91, 5, Muted); }
+            else for (int k = 0; k < 3; k++)
+            {
+                double x = 34 + 20 * k;
+                if (snow) c.At(new Ellipse { Fill = Brush(Blue) }, x - 5, k == 1 ? 87 : 79, 9, 9);
+                else Stroke(x, 79, x - (k == 1 ? 6 : 4), k == 1 ? 94 : 89, 6, "509DDA");
+            }
         }
-        return c;
+        else { Cloud(35, -3, .8, true); Cloud(0, 3, 1, false); }
+        return new Viewbox { Width = width, Height = width * 5 / 6, Child = c, IsHitTestVisible = false };
+    }
+
+    static Viewbox RainDrop()
+    {
+        var drop = new PathFigure { StartPoint = new(6, 0), IsClosed = true };
+        drop.Segments.Add(new BezierSegment { Point1 = new(6, 0), Point2 = new(0, 7), Point3 = new(0, 10) });
+        drop.Segments.Add(new ArcSegment { Size = new(6, 6), Point = new(12, 10), SweepDirection = SweepDirection.Counterclockwise });
+        drop.Segments.Add(new BezierSegment { Point1 = new(12, 7), Point2 = new(6, 0), Point3 = new(6, 0) });
+        return new Viewbox { Width = 10, Height = 14, Child = new Microsoft.UI.Xaml.Shapes.Path
+            { Data = new PathGeometry { Figures = { drop } }, Fill = Brush(Blue) } };
     }
     void WeatherTile()
     {
@@ -80,21 +99,23 @@ internal sealed partial class MainWindow
         }
         var f = _forecast;
         bool small = w < 485;
-        double bottom = h > 400 ? 168 : small ? 114 : 106, y = h - bottom - 15;
-        c.Heading(Mark.Pin, place.Name.Split(',')[0], w, small ? 153 : 198);
-        c.Label($"H {f.High}°   L {f.Low}°", w - 180, 13, 156, 40, small ? 17 : 19, Muted, false, TextAlignment.Right);
-        double size = Math.Min(small ? 74 : 110, y - 65);
-        var current = new StackPanel { Orientation = Orientation.Horizontal, Spacing = small ? 12 : 22,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        current.Children.Add(Sky(f.Code, size));
-        current.Children.Add(Text(f.Degrees + "°", small ? 48 : Math.Min(76, size * .82), Ink, true));
-        var condition = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, MaxWidth = small ? 123 : 202 };
-        var summary = Text(_weatherStale ? "Last forecast" : Forecast.Description(f.Code), small ? 16 : 22, Ink, true);
-        summary.TextWrapping = TextWrapping.Wrap; summary.MaxLines = 2;
-        condition.Children.Add(summary);
-        condition.Children.Add(Text("Open-Meteo", small ? 14 : 16, Muted));
-        current.Children.Add(condition);
-        c.At(new Grid { Children = { current } }, 10, 53, w - 20, y - 58);
+        double bottom = h > 400 ? 172 : small ? 120 : 111, y = h - bottom - 13;
+        c.Heading(Mark.Pin, place.Name.Split(',')[0], w, small ? 144 : 180);
+        var range = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5,
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+        for (int i = 0; i < 2; i++)
+        {
+            range.Children.Add(Icon(i == 0 ? "\uE74A" : "\uE74B", small ? 14 : 17, Muted));
+            range.Children.Add(Text($"{(i == 0 ? f.High : f.Low)}°", small ? 17 : 22, Muted));
+        }
+        c.At(new Grid { Children = { range } }, w - 160, 12, 138, 40);
+        double center = (y + 53) / 2, size = h > 400 ? 222 : small ? 102 : 134;
+        double degrees = h > 400 ? 105 : small ? 60 : 76;
+        double sumHeight = Math.Min(y - 54, degrees + 30);
+        c.Label(f.Degrees + "°", 19, center - sumHeight / 2 - 5, w - size - 40, sumHeight - 22, degrees, Ink, true).Type(520, -70);
+        c.Label(_weatherStale ? "Last forecast" : Forecast.Description(f.Code), 23, center + sumHeight / 2 - 30, w - size - 30,
+            30, small ? 18 : 22, Ink, true);
+        c.At(Sky(f.Code, size), w - size - 22, center - size * 5 / 12, size, size * 5 / 6);
         var forecast = new Canvas { Width = w - 32, Height = bottom };
         var strip = c.At(Btn(_days ? "Show the next four hours" : "Show the next four days", () =>
         {
@@ -103,6 +124,8 @@ internal sealed partial class MainWindow
             if (Motion && c.Children.Last() is Button updated) Animate(updated, "Opacity", .52, 1, 210);
         }, bg: Clear), 16, y, w - 32, bottom);
         strip.CornerRadius = new(18); strip.Content = forecast;
+        AutomationProperties.SetHelpText(strip, "Forecast by Open-Meteo");
+        ToolTipService.SetToolTip(strip, "Forecast by Open-Meteo");
         forecast.At(Round(EdgeColor, 1), 8, 0, w - 48, 1);
         var items = _days ? f.Days : f.Hours;
         double unit = (w - 32) / 4;
@@ -111,13 +134,13 @@ internal sealed partial class MainWindow
             var o = items[i]; double left = unit * i;
             string degree = o.Low == null ? $"{o.High}°" : $"{o.High}° {o.Low}°";
             double mid = bottom / 2;
-            forecast.Label(o.When, left, 4, unit, 26, small ? 15 : 18, Muted, true, TextAlignment.Center);
+            forecast.Label(o.When, left, 8, unit, 26, small ? 15 : 19, Muted, true, TextAlignment.Center);
             if (unit >= 131)
             {
                 var pair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                pair.Children.Add(Sky(o.Code, Math.Min(43, bottom - 68)));
-                pair.Children.Add(Text(degree, _days ? 17 : 23, Ink, true));
+                pair.Children.Add(Sky(o.Code, 44));
+                pair.Children.Add(Text(degree, _days ? 17 : 21, Ink, true));
                 forecast.At(new Grid { Children = { pair } }, left, mid - 24, unit, 48);
             }
             else
@@ -125,7 +148,14 @@ internal sealed partial class MainWindow
                 forecast.At(Sky(o.Code, 29), left + unit / 2 - 14, mid - 28, 29, 29);
                 forecast.Label(degree, left, mid + 1, unit, 26, small ? 14 : 18, Ink, true, TextAlignment.Center);
             }
-            forecast.Label(o.Rain < 0 ? "" : o.Rain + "%", left, bottom - 30, unit, 25, small ? 15 : 17, Blue, false, TextAlignment.Center);
+            if (o.Rain >= 0)
+            {
+                var rain = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                rain.Children.Add(RainDrop());
+                rain.Children.Add(Text(o.Rain + "%", small ? 15 : 17, Blue).Type(540, -18));
+                forecast.At(new Grid { Children = { rain } }, left, bottom - 29, unit, 25);
+            }
         }
     }
 
@@ -152,6 +182,37 @@ internal sealed partial class MainWindow
         }
         catch { image.Show(false); }
     }
+    // The reference cover is the fallback only. Windows artwork replaces it when available.
+    static Viewbox Landscape()
+    {
+        var sky = new Canvas { Width = 100, Height = 100, IsHitTestVisible = false };
+        var evening = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(.22, 1) };
+        evening.GradientStops.Add(new GradientStop { Color = Brush("8275A1").Color, Offset = 0 });
+        evening.GradientStops.Add(new GradientStop { Color = Brush("F59E80").Color, Offset = .52 });
+        evening.GradientStops.Add(new GradientStop { Color = Brush("FFDF98").Color, Offset = 1 });
+        sky.Background = evening;
+        sky.At(new Ellipse { Fill = Brush("FFEDC2") }, 49, 21, 26, 26);
+        void Shape(string fill, params Point[] points)
+        {
+            var polygon = new Polygon { Fill = Brush(fill), Points = new PointCollection() };
+            foreach (var point in points) polygon.Points.Add(point);
+            sky.Children.Add(polygon);
+        }
+        Shape("9E6480", new(0, 43), new(14, 39), new(25, 45), new(32, 44), new(44, 51), new(60, 49),
+            new(76, 43), new(81, 45), new(100, 35), new(100, 100), new(0, 100));
+        Shape("67557E", new(0, 42), new(16, 47), new(29, 54), new(46, 59), new(62, 56), new(85, 49),
+            new(100, 49), new(100, 100), new(0, 100));
+        var water = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
+        water.GradientStops.Add(new GradientStop { Color = Brush("FFC493").Color, Offset = 0 });
+        water.GradientStops.Add(new GradientStop { Color = Brush("6C679D").Color, Offset = 1 });
+        sky.At(new Border { Background = water }, 0, 60, 100, 40);
+        foreach (var (x, y, length) in new[] { (56, 60, 13), (59, 63, 15), (54, 67, 12), (62, 71, 9), (53, 74, 16) })
+            Shape("FFE4A7", new(x, y), new(x + length, y), new(x + length - 4, y + 1), new(x + 1, y + 1));
+        Shape("403B62", new(0, 53), new(16, 56), new(31, 64), new(50, 70), new(39, 72), new(60, 75), new(20, 81), new(0, 81));
+        Shape("292C4B", new(100, 62), new(73, 77), new(40, 83), new(14, 87), new(0, 85), new(0, 100), new(100, 100));
+        return new Viewbox { Child = sky };
+    }
+
     static Canvas TransportMark(int side, bool playing)
     {
         var glyph = new Canvas { Width = 32, Height = 32, IsHitTestVisible = false };
@@ -177,7 +238,8 @@ internal sealed partial class MainWindow
         var c = _panels[2]; c.Children.Clear(); _timeline = null; _seeking = false;
         if (!_boxes.TryGetValue(2, out var b)) return;
         double w = b.Width, h = b.Height;
-        c.Heading(Mark.Music, "Now playing", w, w < 448 ? 136 : 210);
+        c.At(Wave(true, Muted), 25, 22, 20, 22);
+        c.Label(_track == null ? "Now playing" : _track.Playing ? "Playing" : "Paused", 53, 13, w - 189, 40, 22, Muted, true);
         if (_track is not { } t)
         {
             c.At(Icon("\uEC4F", 59, Muted), w / 2 - 40, h / 2 - 55, 80, 78);
@@ -185,23 +247,23 @@ internal sealed partial class MainWindow
             return;
         }
         double appWidth = w < 448 ? 111 : 180;
-        c.Label(t.App, w - appWidth - 24, 13, appWidth, 40, 18, Muted, false, TextAlignment.Right);
+        c.Label(t.App, w - appWidth - 25, 13, appWidth, 40, 19, Muted, false, TextAlignment.Right);
         bool wide = w >= 570 && h < 400, tall = h >= 400;
-        double artSize = tall ? Math.Min(w * .35, 164) : wide ? 106 : 63, y = wide ? (h - 86 - artSize) / 2 + 28 : tall ? 100 : 60;
-        var art = c.At(Round(Pad, 18), 24, y, artSize, artSize);
-        var stack = new Grid { Children = { Icon("\uE8D6", artSize * .36, Muted) } }; art.Child = stack;
+        double artSize = tall ? Math.Min(w * .35, 164) : wide ? 108 : 76, y = wide ? (h - artSize) / 2 - 11 : tall ? 100 : 55;
+        var art = c.At(Round(Pad, 16), 25, y, artSize, artSize);
+        var stack = new Grid { Children = { Landscape() } }; art.Child = stack;
         if (t.Art != null)
         {
             var image = new Image { Stretch = Stretch.UniformToFill }; stack.Children.Add(image); _ = Artwork(image, t.Art);
         }
-        double x = artSize + 42, end = wide ? w - 242 : w - 20;
-        c.Label(t.Title, x, y + artSize * .08, end - x, artSize * .5, tall ? 34 : wide ? 30 : 22, Ink, true);
-        c.Label(string.IsNullOrWhiteSpace(t.Artist) ? (t.Playing ? "Playing" : "Paused") : t.Artist, x, y + artSize * .56, end - x, artSize * .36, wide ? 21 : 18, Muted);
-        double mid = wide ? w - 125 : w / 2, ty = wide ? y + artSize / 2 : tall ? h - 204 : h - 53;
-        double delta = wide ? 74 : 93;
+        double x = artSize + 42, end = wide ? w - 253 : w - 20;
+        c.Label(t.Title, x, y + artSize / 2 - 38, end - x, 44, tall ? 41 : wide ? 32 : 25, Ink, true).Type(620, -40);
+        c.Label(string.IsNullOrWhiteSpace(t.Artist) ? (t.Playing ? "Playing" : "Paused") : t.Artist, x, y + artSize / 2 + 4, end - x, 34, tall ? 27 : wide ? 22 : 17, Muted);
+        double mid = wide ? w - 135 : w / 2, ty = wide ? y + artSize / 2 : tall ? h - 204 : h - 53;
+        double delta = wide ? 81 : 93;
         void TransportButton(string name, int side, bool allowed, Transport action)
         {
-            double d = side == 0 ? (wide ? 75 : 64) : 58;
+            double d = side == 0 ? (wide ? 80 : tall ? 102 : 62) : 58;
             var button = c.At(Btn(name, () => _ = SendMedia(action), bg: side == 0 ? Accent : Clear, color: side == 0 ? Black : Ink, iconOnly: true), mid + side * delta - d / 2, ty - d / 2, d, d);
             button.CornerRadius = new(d / 2);
             button.Content = TransportMark(side, t.Playing);
@@ -211,13 +273,13 @@ internal sealed partial class MainWindow
         TransportButton("Previous", -1, t.Previous, Transport.Previous);
         TransportButton(t.Playing ? "Pause" : "Play", 0, t.Toggle, Transport.Toggle);
         TransportButton("Next", 1, t.Next, Transport.Next);
-        double trackY = wide ? h - 86 : tall ? h - 119 : 125, width = w - 48;
-        var line = c.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 24, trackY, width, 47);
+        double trackY = wide ? h - 80 : tall ? h - 119 : 128, width = w - 56;
+        var line = c.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 28, trackY, width, 47);
         _timeline = line; line.At(Round(Dark ? "50535C" : "D3D7DD", 4), 0, 21, width, 5);
         _played = line.At(Round(Ink, 4), 0, 21, 0, 5);
         _thumb = line.At(new Ellipse { Fill = Brush(Ink) }, 0, 15.5, 16, 16); _thumb.Show(t.Seek);
-        _elapsed = c.Label("", 24, trackY + 36, 160, 29, 17, Muted);
-        c.Label(t.Length > 0 ? TimeLabel(t.Length) : "Live", w - 172, trackY + 36, 148, 29, 17, Muted, false, TextAlignment.Right);
+        _elapsed = c.Label("", 28, trackY + 36, 132, 29, 18, Muted);
+        c.Label(t.Length > 0 ? TimeLabel(t.Length) : "Live", w - 160, trackY + 36, 132, 29, 18, Muted, false, TextAlignment.Right);
         if (t.Seek)
         {
             double SeekAt(PointerRoutedEventArgs e) => Math.Clamp(e.GetCurrentPoint(line).Position.X / width, 0, 1) * t.Length;

@@ -59,13 +59,27 @@ internal sealed partial class MainWindow
             _prefs.ApprovedModels.Add("small");
             _prefs.Location = new("Seattle", 47, -122, "America/Los_Angeles");
             _prefs.Plug = "192.168.1.54";
-            _forecast = new(62, 2, 66, 54, [new("3 PM", 2, 63, null, 10), new("4 PM", 3, 61, null, 20), new("5 PM", 61, 59, null, 55), new("6 PM", 63, 56, null, 80)],
+            _forecast = new(62, 2, 65, 52, [new("1 PM", 2, 63, null, 5), new("2 PM", 2, 64, null, 10), new("3 PM", 3, 63, null, 20), new("4 PM", 61, 60, null, 55)],
                 [new("Mon", 2, 65, 53, 10), new("Tue", 1, 67, 51, 0), new("Wed", 61, 58, 46, 90), new("Thu", 2, 63, 52, 20)]);
-            _home = new([new("groups/1", "Office", true, 72, true), new("groups/2", "Lounge", true, 46, true), new("lights/3", "Desk lamp", false, 50, true)], [new("a", "Reading", "groups/1")]);
-            _prefs.Pins.AddRange(_home.Lights.Select(l => l.Key));
-            _track = new("Spotify", "Daylight", "Aster Lane", null, true, 43, 188, true, true, true, true); _trackUpdated = DateTimeOffset.UtcNow;
-            for (int i = 0; i < 32; i++) _metrics.Add(new(38 + 14 * Math.Sin(i * .62), 62 + 20 * Math.Sin(i * .37), 45 + i * .36, 22 + 14 * Math.Sin(i * .83), 5 + 3 * Math.Sin(i * .28), "demo"));
-            for (int i = 0; i < 1800; i++) _history.Add(DateTimeOffset.Now.AddSeconds(2 * i - 3598), 265 + 45 * Math.Cos(.022 * i) + 32 * Math.Sin(.03 * i) + 24 * Math.Sin(.7 * i));
+            _home = new([new("groups/1", "Office", true, 59, true, "FFBD61"), new("groups/2", "Lounge", true, 38, true, "AF96FF"), new("lights/3", "Desk lamp", false, 50, true)],
+                [new("a", "Reading", "groups/1"), new("b", "Dusk", "groups/2")]);
+            _prefs.Pins.AddRange(["groups/1", "groups/2"]);
+            _activeScenes["groups/2"] = "Dusk";
+            _track = new("Spotify", "Daylight", "Alma Vale", null, true, 123, 236, true, true, true, true);
+            _trackUpdated = DateTimeOffset.UtcNow;
+            for (int i = 0; i < 32; i++)
+                _metrics.Add(new(39 + 12 * Math.Sin(i * .64), 42 + 15 * Math.Sin(i * .69), 44 + 3 * Math.Sin(i * .34),
+                    28 + 19 * Math.Sin(i * .56), 10 + 4 * Math.Sin(i * .5), "demo"));
+            _metrics[^1] = new(45, 39, 44, 23.6, 11, "demo");
+            int[] hour = [123,128,113,121,122,142,143,171,173,168,159,254,503,589,567,601,612,584,617,622,602,562,603,640,611,641,667,578,608,602,610,
+                230,181,182,173,171,170,174,173,207,201,197,222,211,228,247,265,291,545,562,669,661,753,784,745,702,672,669,665,685,684];
+            var captureTime = DateTimeOffset.Now;
+            for (int i = 0; i <= 1800; i++)
+            {
+                int minute = i / 30;
+                double watts = hour[minute] + (hour[Math.Min(60, minute + 1)] - hour[minute]) * (i % 30) / 30d;
+                _history.Add(captureTime.AddSeconds(i * 2 - 3600), watts);
+            }
             Relayout(false); await Capture("dashboard");
             await Press(_panels[0], "Listen");
             if (!Listening || !_compact || _speech.Buffer.Lines.Length != 2) throw new Exception("Listen");
@@ -92,7 +106,7 @@ internal sealed partial class MainWindow
             await Press(_panels[0], "Listen");
             await Capture("dark-listening");
             await Press(_panels[0], "Stop");
-            _prefs.Pins.RemoveRange(1, 2); LightsTile();
+            _prefs.Pins.RemoveRange(1, _prefs.Pins.Count - 1); LightsTile();
             await Capture("one-light");
             for (int i = 0; i < 4; i++)
             {

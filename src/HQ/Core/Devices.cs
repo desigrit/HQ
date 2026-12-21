@@ -99,7 +99,7 @@ public sealed class History
     }
 }
 
-public record Light(string Key, string Name, bool On, int? Level, bool Color);
+public record Light(string Key, string Name, bool On, int? Level, bool Color, string? Tint = null);
 public record Scene(string Key, string Name, string Group);
 public record BridgeState(Light[] Lights, Scene[] Scenes);
 
@@ -136,6 +136,24 @@ public sealed class Hue : IDisposable
         _root = "api/" + Uri.EscapeDataString(key) + "/";
         _web.DefaultRequestHeaders.Add("hue-application-key", key);
     }
+    static string? Tint(JsonElement state)
+    {
+        if (!state.TryGetProperty("xy", out var xy) || xy.ValueKind != JsonValueKind.Array || xy.GetArrayLength() != 2 ||
+            !xy[0].TryGetDouble(out var x) || !xy[1].TryGetDouble(out var y) || y <= 0 || x < 0 || x + y > 1.001) return null;
+        // Convert the bridge's CIE xy chromaticity to a full-brightness display colour.
+        double a = x / y, b = (1 - x - y) / y;
+        double r = 3.2406 * a - 1.5372 - .4986 * b;
+        double g = -.9689 * a + 1.8758 + .0415 * b;
+        double blue = .0557 * a - .204 + 1.057 * b;
+        double scale = Math.Max(.001, Math.Max(r, Math.Max(g, blue)));
+        byte Channel(double n)
+        {
+            double v = Math.Clamp(n / scale, 0, 1);
+            return (byte)Math.Round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * Math.Pow(v, 1 / 2.4) - .055));
+        }
+        return $"{Channel(r):X2}{Channel(g):X2}{Channel(blue):X2}";
+    }
+
     public static BridgeState Parse(JsonElement root)
     {
         List<Light> lights = []; List<Scene> scenes = [];
@@ -147,7 +165,7 @@ public sealed class Hue : IDisposable
                 if (group && obj.GetProperty("type").GetString() is not ("Room" or "Zone")) continue;
                 var state = obj.GetProperty("state"); var values = group ? obj.GetProperty("action") : state;
                 int? level = values.TryGetProperty("bri", out var bri) ? Math.Clamp((int)Math.Round(bri.GetInt32() * 100d / 254), 1, 100) : null;
-                lights.Add(new(type + "/" + item.Name, obj.GetProperty("name").GetString()!, state.GetProperty(group ? "any_on" : "on").GetBoolean(), level, values.TryGetProperty("xy", out _)));
+                lights.Add(new(type + "/" + item.Name, obj.GetProperty("name").GetString()!, state.GetProperty(group ? "any_on" : "on").GetBoolean(), level, values.TryGetProperty("xy", out _), Tint(values)));
             }
         if (root.TryGetProperty("scenes", out var s))
             foreach (var item in s.EnumerateObject())

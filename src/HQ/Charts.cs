@@ -35,50 +35,55 @@ internal sealed partial class MainWindow
         var c = _panels[5]; c.Children.Clear(); Array.Clear(_plots); Array.Clear(_numbers);
         if (!_boxes.TryGetValue(5, out var b)) return;
         int count = _prefs.Meters.Count(x => x);
-        double margin = _compact ? 10 : b.Width < 430 ? 18 : 24, top = _compact ? 3 : 59;
-        if (!_compact) c.Heading(Mark.Pulse, "Performance", b.Width);
+        double margin = _compact ? 10 : b.Width < 430 ? 19 : 25, top = _compact ? 3 : 56;
+        if (!_compact) c.Label("PC performance", margin, 14, b.Width - 2 * margin, 40, 24, Ink, true);
         double w = (b.Width - 2 * margin) / (_compact ? count : 1);
-        double h = (b.Height - top - (_compact ? 3 : 14)) / (_compact ? 1 : count);
+        double h = (b.Height - top - (_compact ? 3 : 18)) / (_compact ? 1 : count);
         int idx = 0;
         for (int i = 0; i < 3; i++)
         {
             if (!_prefs.Meters[i]) continue;
             double x = margin + (_compact ? idx * w : 0), y = top + (_compact ? 0 : idx * h);
             var line = c.At(new Canvas(), x, y, w, h);
-            bool stacked = w < 415 || (!_compact && h > 155);
-            bool small = _compact || w < 508;
-            double legend = stacked ? w : small ? 219 : 246;
-            double textH = stacked ? 34 : h;
-            double labelSize = small ? 18 : 21;
+            bool mini = w < 430;
+            double legend = mini ? 131 : _compact ? 181 : 202;
             if (idx > 0 && !_compact) line.At(Round(EdgeColor, 0), 0, 0, w, 1);
-            if (i < 2)
+            if (i == 0)
             {
-                line.Label(i == 0 ? "CPU" : "GPU", 0, 0, 53, textH, labelSize, Muted, true);
-                double px = small ? 48 : 57;
-                _numbers[i] = line.Label("...", px, 0, small ? 67 : 78, textH, small ? 25 : 29, Ink, true);
-                if (i == 1)
+                line.Label("CPU", 0, 4, 54, h, mini ? 19 : 23, Muted).Type(570, -25);
+                _numbers[0] = line.Label("...", 48, 0, legend - 48, h, mini ? 27 : 36, Ink, true, TextAlignment.Right).Type(620, -40);
+            }
+            else if (i == 1)
+            {
+                double step = Math.Min(29, h / 2 - 1);
+                for (int j = 0; j < 2; j++)
                 {
-                    // The dashed memory value is a secondary annotation on the same GPU reading.
-                    double at = stacked ? w - 106 : small ? 116 : 139;
-                    line.Label("VRAM", at, 1, 50, textH, small ? 15 : 16, Teal, true);
-                    _numbers[2] = line.Label("...", at + (small ? 47 : 51), 0, 55, textH, small ? 17 : 18, Teal, true);
+                    double mid = h / 2 + (j == 0 ? -step : step) / 2;
+                    string color = j == 0 ? Purple : MemoryColor;
+                    double mark = mini ? 16 : 25;
+                    if (j == 0) line.At(Round(color, 0), 0, mid - 1.8, mark, 3.6);
+                    else for (int k = 0; k < 4; k++) line.At(Round(color, 0), k * (mark + 2) / 4, mid - 1.8, (mark - 6) / 4, 3.6);
+                    line.Label(j == 0 ? "GPU" : "VRAM", mark + (mini ? 5 : 9), mid - 16, mini ? 59 : 84,
+                        32, mini ? 16 : _compact ? 20 : 21, color).Type(590, -25);
+                    _numbers[1 + j] = line.Label("...", legend - (mini ? 56 : 74), mid - 16, mini ? 56 : 74, 32,
+                        mini ? 19 : 23, Ink, true, TextAlignment.Right).Type(640, -35);
                 }
             }
             else
             {
-                double summary = stacked ? w - 159 : small ? 69 : 85;
-                line.Label("Network", 0, stacked ? 0 : textH / 2 - 25, summary, stacked ? textH : 28, small ? 16 : 18, Muted, true);
-                line.Label("Mbps", stacked ? 79 : 0, stacked ? 1 : textH / 2 + 1, 52, stacked ? textH : 23, 15, Muted);
+                line.Label("Network", 0, h / 2 - 31, legend - 45, 28, mini ? 16 : 18, Muted, true);
+                line.Label("Mbps", 0, h / 2 - 31, legend, 28, 16, Muted, false, TextAlignment.Right);
                 for (int j = 0; j < 2; j++)
                 {
-                    double cell = (legend - summary) / 2, at = summary + j * cell;
+                    double cell = legend / 2, at = j == 0 ? 0 : cell + (mini ? 2 : 12);
                     string color = j == 0 ? Blue : Orange;
-                    line.At(Icon(j == 0 ? "\uE74B" : "\uE74A", 16, color), at, 0, 18, textH);
-                    _numbers[3 + j] = line.Label("...", at + 21, 0, cell - 21, textH, small ? 18 : 20, color, true);
+                    double arrow = mini ? 15 : 20;
+                    line.At(Icon(j == 0 ? "\uE74B" : "\uE74A", arrow, color), at, h / 2 - 2, arrow, 33);
+                    _numbers[3 + j] = line.Label("...", at + arrow + 3, h / 2 - 2, cell - arrow, 33, mini ? 17 : 24, color, true);
                 }
             }
-            _plots[i] = stacked ? line.At(new Canvas(), 0, 35, w, h - 41)
-                : line.At(new Canvas(), legend + 9, 8, w - legend - (_compact ? 39 : 9), h - 16);
+            double chartH = Math.Min(h * .88, 132);
+            _plots[i] = line.At(new Canvas(), legend + 16, (h - chartH) / 2, w - legend - (_compact ? 39 : 16), chartH);
             idx++;
         }
         UpdateMeters(false);
@@ -104,7 +109,7 @@ internal sealed partial class MainWindow
                 Draw(moving, points, color, dash, true);
             }
             if (i == 0) Line(x => x.Cpu, Teal);
-            if (i == 1) { Line(x => x.Gpu, Purple); Line(x => x.Vram, Teal, true); }
+            if (i == 1) { Line(x => x.Gpu, Purple); Line(x => x.Vram, MemoryColor, true); }
             if (i == 2) { Line(x => x.Down, Blue); Line(x => x.Up, Orange); }
             var visual = ElementCompositionPreview.GetElementVisual(moving);
             if (Motion && animate && _metrics.Count > 1)
@@ -173,25 +178,24 @@ internal sealed partial class MainWindow
         var c = _panels[3]; c.Children.Clear(); _watt = null; _inspecting = null; _powerPlot = null;
         if (!_boxes.TryGetValue(3, out var b)) return;
         double w = b.Width, h = b.Height;
-        c.Heading(Mark.Plug, "Shelly power", w, 115);
+        c.Heading(Mark.Plug, "Shelly plug", w, 115);
         if (_prefs.Plug.Length == 0)
         {
             Empty(c, b, "Connect your smart plug", "Set up Shelly", 3, "\uE945");
             return;
         }
-        double top = h > 400 ? 187 : 148;
-        var reading = c.Label("", 24, 59, w - 48, top - 63, h > 400 ? 84 : w < 430 ? 53 : 62, Ink, true);
+        double top = h > 400 ? 208 : 142;
+        var reading = c.Label("", 25, 52, w - 50, top - 65, h > 400 ? 112 : w < 430 ? 58 : 68, Ink, true).Type(600, -65);
         _watt = new Microsoft.UI.Xaml.Documents.Run { Text = "..." };
         reading.Inlines.Add(_watt);
-        reading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " W", FontSize = h > 400 ? 41 : 30, Foreground = Brush(Muted) });
+        reading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  W", FontSize = h > 400 ? 49 : 30, FontWeight = new() { Weight = 500 }, CharacterSpacing = -40, Foreground = Brush(Muted) });
         _readingTime = c.Label("", w - 142, 13, 118, 40, 18, Muted, false, TextAlignment.Right);
-        _powerLive = c.At(new Ellipse { Fill = Brush(Sunno) }, w - 72, 29, 9, 9);
+        _powerLive = c.At(new Ellipse { Fill = Brush(Accent) }, w - 71, 30, 8, 8);
         _powerPlot = c.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 24, top, w - 48, h - top - 48);
-        _cursor = c.At(Round(Teal, 1), 0, top, 2, h - top - 48);
+        _cursor = c.At(Round(Muted, 1), 0, top, 1.5, h - top - 48);
         _cursor.IsHitTestVisible = false; _cursor.Show(false);
-        c.Label("1h ago", 24, h - 43, 110, 34, 17, Muted);
-        c.Label("30m", w / 2 - 40, h - 43, 80, 34, 17, Muted, false, TextAlignment.Center);
-        c.Label("Now", w - 100, h - 43, 76, 34, 17, Muted, false, TextAlignment.Right);
+        c.Label("1 hour ago", 26, h - 47, 142, 34, 18, Muted);
+        c.Label("Now", w - 102, h - 47, 76, 34, 18, Muted, false, TextAlignment.Right);
         void Inspect(PointerRoutedEventArgs e)
         {
             double x = Math.Clamp(e.GetCurrentPoint(_powerPlot).Position.X, 0, _powerPlot.Width);
@@ -227,10 +231,10 @@ internal sealed partial class MainWindow
         var samples = _history.Plot(now, graph.Width).ToArray();
         double max = Math.Max(1, samples.Select(p => p.Watts).Where(double.IsFinite).DefaultIfEmpty().Max() * 1.05);
         Draw(graph, samples.Select(p => new Point(graph.Width * (1 - (now - p.At).TotalHours),
-            graph.Height - 3 - p.Watts / max * (graph.Height - 6))), Teal);
+            graph.Height - 3 - p.Watts / max * (graph.Height - 6))), Dark ? "DBDEE5" : "414752");
         if (samples.LastOrDefault() is { } last && double.IsFinite(last.Watts))
         {
-            var point = graph.At(new Ellipse { Fill = Brush(Teal), Stroke = Brush(Card), StrokeThickness = 2 },
+            var point = graph.At(new Ellipse { Fill = Brush(Accent) },
                 graph.Width * (1 - (now - last.At).TotalHours) - 6, graph.Height - 9 - last.Watts / max * (graph.Height - 6), 12, 12);
             point.IsHitTestVisible = false;
         }

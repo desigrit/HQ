@@ -23,7 +23,11 @@ Microphone uses your Windows input, PC audio follows playback and Both uses the 
 
 **Stop** ends capture, clears text immediately and restores the dashboard. Nothing is recorded. The speech model stays loaded for five idle minutes so a quick restart skips loading. If capture is unavailable, check Windows audio devices and microphone access for desktop apps.
 
-Live Captions follows the Windows theme and uses Sunno’s teal palette and speech mark.
+The dashboard follows the Windows theme. Sunno’s speech model picker lives in Settings.
+
+### System tray
+
+HQ runs on the companion display with an icon in the Windows notification area. Click the icon to bring the dashboard forward, or right-click it for **Show HQ**, **Settings** and **Exit HQ**. Closing HQ stops capture and releases the speech process.
 
 ### Lights
 
