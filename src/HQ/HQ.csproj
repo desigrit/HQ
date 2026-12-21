@@ -21,6 +21,7 @@
     <WindowsAppSDKDeploymentManagerInitialize>false</WindowsAppSDKDeploymentManagerInitialize>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0"/>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260710003"/>
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0"/>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.8249"/>

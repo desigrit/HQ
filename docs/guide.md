@@ -92,6 +92,16 @@ When a build starts, golden lights travel along the branches and around the edge
 
 The calendar and contribution total cover the current week and the previous 11 weeks across the signed-in account’s repositories. Each column starts on Sunday. Resizing the card keeps all 12 weeks in view. HQ refreshes the calendar every ten minutes through the CLI. Turning the card off in Settings stops polling.
 
+### Azure
+
+Tap **Connect Azure** or open **Settings > Azure** and choose **Sign in with Microsoft**. Pick the subscription to display if you have more than one. HQ remembers your selection and only opens Microsoft sign-in when you ask.
+
+The large amount shows this month’s estimated cost in the subscription’s billing currency. Each blue bar represents one day. Hover over a bar for the amount. Days without a reading stay blank. Azure uses UTC calendar months and HQ checks for updates every 30 minutes.
+
+The bottom row shows the bill for the previous month, including paid invoices. If [Azure Billing](https://learn.microsoft.com/en-us/rest/api/billing/invoices/list-by-billing-subscription) has no matching invoice or your account can only read [Cost Management](https://learn.microsoft.com/en-us/rest/api/cost-management/query/usage), the row says **cost** and shows the previous month’s usage charges.
+
+Tap that row to change subscriptions, refresh or disconnect. Hiding the card stops polling. **Disconnect** clears the selected account, subscription and amounts from HQ.
+
 ## Data and connections
 
 Settings live in `%LOCALAPPDATA%\HQ\settings.json`. Device passwords and the Hue key use Windows data protection for the current account. Location queries go to Open-Meteo. The model is downloaded on demand. Audio and captions stay on the PC. The dashboard communicates with its speech process over private pipes.

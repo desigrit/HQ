@@ -73,6 +73,11 @@ internal sealed partial class MainWindow
             }
             await Capture("first-run");
             CheckHeaders();
+            await Press(_panels[Layout.Azure], "Connect Azure");
+            if (_page != AzurePage || _settings == null) throw new Exception("Azure Settings not reachable");
+            await Capture("azure-connect");
+            HideSettings();
+            Tiles[Layout.Azure].Enabled = false; Relayout(false);
             _outputs = [new("speaker", "Speakers", true), new("head", "Headphones", false)];
             _charges = [new("mouse", "Mouse", 32), new("keyboard", "Keyboard", 75), new("head", "Headphones", 91)];
             var today = DateOnly.FromDateTime(DateTime.Now);
@@ -146,6 +151,23 @@ internal sealed partial class MainWindow
                 }
             }
             SeedPower(684);
+            var daily = new decimal?[] { 4.99m, 5.42m, 8.12m, 5.80m, 4.55m, 6.04m, 3.73m, 4.36m, 6.30m, 5.04m,
+                8.07m, 10.18m, 5.73m, 6.18m, 4.02m, 3.93m, 5.47m, 8.10m, 7.47m, 5.64m, 4.82m };
+            Array.Resize(ref daily, 31);
+            var statement = new AzureStatement(new(2026, 12, 1), new(daily.Sum()!.Value, "USD"), daily, new(185.36m, "USD"), true);
+            void CheckAzure(string footer)
+            {
+                var panel = _panels[Layout.Azure];
+                var labels = panel.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>()).ToArray();
+                if (!labels.Any(label => label.Text == footer) || labels.Any(label => label.IsTextTrimmed) ||
+                    panel.Children.OfType<Border>().Count() != 32)
+                    throw new Exception("Azure amounts or daily chart do not fit");
+                CheckHeaders();
+            }
+            Tiles[Layout.Azure].Enabled = true; _statement = statement;
+            Relayout(false); await Capture("azure-light");
+            CheckAzure("November bill");
+            Tiles[Layout.Azure].Enabled = false;
             Relayout(false); await Capture("dashboard");
             CheckHeaders();
             if (_brightnessButton?.Content is not AnimatedVisualPlayer sun || sun.Duration <= TimeSpan.Zero ||
@@ -362,6 +384,29 @@ internal sealed partial class MainWindow
             CheckCalendar();
             if (_boxes[5].X + _boxes[5].Width >= Canvas.GetLeft(_quickControls!)) throw new Exception("Quick controls overlap");
             await Press(_panels[0], "Stop");
+            Tiles[Layout.Azure].Enabled = true;
+            Relayout(false); await Capture("azure-dark");
+            CheckAzure("November bill");
+            await Press(_panels[0], "Listen"); await Capture("azure-listening");
+            CheckAzure("Nov bill");
+            await Press(_panels[0], "Stop");
+            Layout.Resize(Tiles, Layout.Azure, false, 345);
+            Layout.Resize(Tiles, Layout.Azure, true, Layout.MinHeight);
+            _statement = statement with { Current = new(124837.92m, "CAD"), Previous = new(158673.09m, "CAD"), Invoiced = false };
+            Relayout(false); await Capture("azure-compact");
+            CheckAzure("Nov cost");
+            _prefs.AzureAccount = "test";
+            _subscriptions = [new(Guid.NewGuid(), "Studio"), new(Guid.NewGuid(), "Development")];
+            _prefs.AzureSubscription = _subscriptions[0].Id;
+            await InvokeButton(_panels[Layout.Azure].Children.OfType<Button>().Single());
+            if (_page != AzurePage || _settings == null) throw new Exception("Open Azure from the bill");
+            await Capture("azure-settings");
+            await Press(_options!.Children.OfType<Canvas>().First(), "Disconnect");
+            if (_statement != null || _prefs.AzureSubscription != Guid.Empty || _prefs.AzureAccount != "")
+                throw new Exception("Azure disconnect kept billing information");
+            HideSettings();
+            Tiles[Layout.Azure].Preset(1);
+            Tiles[Layout.Azure].Enabled = false;
             Layout.Resize(Tiles, 6, false, 345);
             Layout.Resize(Tiles, 6, true, Layout.MinHeight);
             Relayout(false); await Capture("compact-github");
@@ -516,7 +561,7 @@ internal sealed partial class MainWindow
             if (_settings == null) throw new Exception("Tray settings");
             Closed += (_, _) =>
             {
-                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Dimmer, clock, Lottie, headers, Home, timeline, audio, batteries, GitHub, reorder, resize, Settings, themes, tray menu and exit passed. Explorer recovery: " + trayAvailable);
+                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Dimmer, clock, Lottie, headers, Home, timeline, audio, batteries, GitHub, Shelly, Azure, reorder, resize, Settings, themes, tray menu and exit passed. Explorer recovery: " + trayAvailable);
             };
             _tray.TestMenu(3);
         }

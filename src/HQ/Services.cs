@@ -20,6 +20,7 @@ internal sealed partial class MainWindow
         _ = Task.Run(MonitorLoop);
         _ = Repeat(AudioRead, _audioSignal, 5000);
         _ = Repeat(ChargeRead, _batterySignal, 60000);
+        _ = Repeat(AzureRead, _azureSignal, AzureInterval);
         _ = Repeat(GitHubRead, _gitSignal, () =>
             _githubError != null ? 60000 : _builds?.Runs.Any(r => r.Active) == true ? 15000 : 30000);
         _ = Repeat(MediaUpdate, _mediaSignal, 1600);

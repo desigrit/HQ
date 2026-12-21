@@ -9,8 +9,8 @@ public readonly record struct Box(int X, int Y, int Width, int Height)
 
 public static class Layout
 {
-    public static readonly string[] Titles = ["Live captions", "Home", "Now playing", "Shelly plug", "Weather", "System info", "GitHub"];
-    public const int Count = 7, Shelly = 3, GitHub = 6, StripControls = 202;
+    public static readonly string[] Titles = ["Live captions", "Home", "Now playing", "Shelly plug", "Weather", "System info", "GitHub", "Azure"];
+    public const int Count = 8, Shelly = 3, GitHub = 6, Azure = 7, StripControls = 202;
     public const int DimmerExpansion = 348;
     public static string Time(DateTime now) => now.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
     public static int Mask(Tile[] tiles) => Enumerable.Range(0, Count).Sum(i => tiles[i].Enabled ? 1 << i : 0);
@@ -66,8 +66,8 @@ public static class Layout
         var last = tiles.SelectMany(t => new[] { (t.OrderW, t.SetW), (t.OrderH, t.SetH) }).Max();
         const int allMask = (1 << Count) - 1;
         int origin = last.Item1 == 0 ? 0 : last.Item2 & allMask;
-        // Keep the original six-card proportions when GitHub is hidden.
-        int baseline = (mask & (1 << GitHub)) == 0 ? 63 : allMask;
+        // Preserve the six- and seven-card geometry when optional cards are hidden.
+        int baseline = mask | ((1 << GitHub) - 1);
         if (origin == 0) origin = baseline;
         if (mask != baseline || (origin != baseline && (origin & baseline) == origin))
         {
@@ -189,7 +189,7 @@ public static class Layout
         else if (ids.Length == 5)
         {
             int side = 0, wide = 0; int[] rest = []; double loss = double.PositiveInfinity;
-            var candidates = ordered ? ids.Take(1) : new int[] { 0, 2, 1, 3, 4, 5, GitHub }.Where(ids.Contains);
+            var candidates = ordered ? ids.Take(1) : new int[] { 0, 2, 1, 3, 4, 5, GitHub, Azure }.Where(ids.Contains);
             foreach (int i in candidates)
             {
                 var r = ids.Where(j => i != j).ToArray();

@@ -310,7 +310,7 @@ internal sealed partial class MainWindow : Window
             if (animate && Motion) Move(frame, old.GetValueOrDefault(i), b);
             else { frame.RenderTransform = null; frame.Place(b.X, b.Y, b.Width, b.Height); }
         }
-        CaptionsTile(); LightsTile(); MediaTile(); PowerTile(); WeatherTile(); MetersTile(); GitHubTile();
+        CaptionsTile(); LightsTile(); MediaTile(); PowerTile(); WeatherTile(); MetersTile(); GitHubTile(); AzureTile();
         if (_draft != null) PositionGrips();
     }
     Button? _empty;
