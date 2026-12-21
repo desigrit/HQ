@@ -72,7 +72,7 @@ System info places CPU and GPU percentages on one timeline. The dashed VRAM line
 
 Sign in to [GitHub CLI](https://cli.github.com/) with `gh auth login` on this PC. The card checks GitHub Actions every minute for your six most recently pushed repositories, with active builds first. Tap a run to see it on GitHub. To follow one repository, enter `owner/repository` under **Settings > Devices > GitHub** and tap **Save**. Clear the field to return to the automatic list.
 
-The contribution calendar shows the signed-in account across repositories. Each square is one day, with Sunday at the top. The card adjusts the number of weeks to fit its width. HQ refreshes the calendar every ten minutes through the CLI. Turning the card off in Settings stops polling.
+The calendar and contribution total cover the current week and the previous 11 weeks across the signed-in account’s repositories. Each column starts on Sunday. Resizing the card keeps all 12 weeks in view. HQ refreshes the calendar every ten minutes through the CLI. Turning the card off in Settings stops polling.
 
 ## Data and connections
 

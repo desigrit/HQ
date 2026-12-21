@@ -84,17 +84,20 @@ internal sealed partial class MainWindow
         c.At(Round(EdgeColor, 0), margin, split, w, 1);
         var days = data.User.Calendar;
         if (days.Length == 0) { c.Label("No contribution data", margin, split + 6, w, 36, 17, Muted); return; }
-        // Calendar columns start on Sunday. Keep unreported days blank.
-        double start = split + 40;
-        double available = (b.Height - start - 16) / 7;
-        int weeks = Math.Clamp((int)Math.Round(w / Math.Clamp(available, 9, 16)), 12, 52);
-        var last = days[^1].Day;
-        var first = last.AddDays(-(int)last.DayOfWeek - 7 * (weeks - 1));
+        const int weeks = GitHub.CalendarWeeks;
+        var first = GitHub.CalendarStart(days[^1].Day);
         var shown = days.Where(d => d.Day >= first).ToArray();
         int total = shown.Sum(d => d.Count);
-        c.Label($"{total:N0} contribution{(total == 1 ? "" : "s")}", margin, split + 2, w - 97, 34, slim ? 16 : 18, Ink, true);
-        c.Label($"{weeks} weeks", margin + w - 98, split + 2, 98, 34, slim ? 15 : 17, Muted, false, TextAlignment.Right);
-        double step = w / weeks, height = Math.Min(step, available);
+        // Keep the day cells square as the card resizes, with the total alongside.
+        double mid = (split + b.Height) / 2;
+        double step = Math.Floor(Math.Min((w - (slim ? 132 : 156)) / weeks, (b.Height - split - 24) / 7));
+        double gap = step >= 20 ? 4 : 3, side = step - gap;
+        double left = margin + w - weeks * step + gap;
+        double start = Math.Round(mid - (7 * step - gap) / 2);
+        double summary = left - margin - 16;
+        c.Label($"{total:N0}", margin, mid - 44, summary, 40, slim ? 30 : 34, Ink, true).Tabular();
+        c.Label(total == 1 ? "contribution" : "contributions", margin, mid - 4, summary, 23, slim ? 17 : 18, Ink);
+        c.Label($"Last {weeks} weeks", margin, mid + 20, summary, 23, slim ? 15 : 16, Muted);
         string[] levels = Dark ? ["393D44", "205544", "267958", "36AC74", "68E29C"] :
             ["E5E8EA", "B5E8CD", "6EC994", "36A36A", "107447"];
         int high = Math.Max(1, shown.Max(d => d.Count));
@@ -102,9 +105,8 @@ internal sealed partial class MainWindow
         {
             int col = (day.Day.DayNumber - first.DayNumber) / 7, row = (int)day.Day.DayOfWeek;
             int index = day.Count == 0 ? 0 : Math.Clamp((int)Math.Ceiling(Math.Sqrt(day.Count / (double)high) * 4), 1, 4);
-            double gap = height < 8 ? 1.5 : 2.5;
-            var block = c.At(Round(levels[index], Math.Min(2.5, height * .22)), margin + col * step,
-                start + row * height, step - gap, height - gap);
+            var block = c.At(Round(levels[index], Math.Min(4, side * .22)), left + col * step,
+                start + row * step, side, side);
             ToolTipService.SetToolTip(block, $"{day.Day:MMM d} · {day.Count:N0}");
         }
     }
