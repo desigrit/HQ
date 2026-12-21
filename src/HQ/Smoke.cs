@@ -11,55 +11,71 @@ internal sealed partial class MainWindow
     {
         try
         {
+            async Task Press(Canvas parent, string name)
+            {
+                var button = parent.Children.OfType<Button>().First(b => AutomationProperties.GetName(b) == name);
+                var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(button);
+                var invoke = (Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer.GetPattern(
+                    Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke);
+                invoke.Invoke();
+                await Task.Delay(160);
+            }
+
             async Task Capture(string name)
             {
                 await Task.Delay(720);
-                var bmp=new RenderTargetBitmap();
-                await bmp.RenderAsync(_stage,1920,720);
-                var data=await bmp.GetPixelsAsync();
-                using var reader=DataReader.FromBuffer(data);
-                var bytes=new byte[data.Length]; reader.ReadBytes(bytes);
-                if (bmp.PixelWidth<800 || bytes.All(v=>v==0)) throw new InvalidDataException("Empty dashboard");
-                using var stream=File.Create(name+".png");
-                using var ras=stream.AsRandomAccessStream();
-                var encoder=await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId,ras);
-                encoder.SetPixelData(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Premultiplied,(uint)bmp.PixelWidth,(uint)bmp.PixelHeight,96,96,bytes);
+                var bmp = new RenderTargetBitmap();
+                await bmp.RenderAsync(_stage, 1920, 720);
+                var data = await bmp.GetPixelsAsync();
+                using var reader = DataReader.FromBuffer(data);
+                var bytes = new byte[data.Length]; reader.ReadBytes(bytes);
+                if (bmp.PixelWidth < 800 || bytes.All(v => v == 0)) throw new InvalidDataException("Empty dashboard");
+                using var stream = File.Create(name + ".png");
+                using var ras = stream.AsRandomAccessStream();
+                var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras);
+                encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)bmp.PixelWidth, (uint)bmp.PixelHeight, 96, 96, bytes);
                 await encoder.FlushAsync();
             }
             await Capture("first-run");
-            _prefs.Location=new("Seattle",47,-122,"America/Los_Angeles");
-            _prefs.Plug="192.168.1.54";
-            _forecast=new(62,2,66,54,[new("3 PM",2,63,null,10),new("4 PM",3,61,null,20),new("5 PM",61,59,null,55),new("6 PM",63,56,null,80)],
-                [new("Mon",2,65,53,10),new("Tue",1,67,51,0),new("Wed",61,58,46,90),new("Thu",2,63,52,20)]);
-            _home=new([new("groups/1","Office",true,72,true),new("groups/2","Lounge",true,46,true),new("lights/3","Desk lamp",false,50,true)], [new("a","Reading","groups/1")]);
-            _prefs.Pins.AddRange(_home.Lights.Select(l=>l.Key));
-            _track=new("Spotify","Daylight","Aster Lane",null,true,43,188,true,true,true,true); _trackUpdated=DateTimeOffset.UtcNow;
-            for (int i=0;i<32;i++) _metrics.Add(new(38+14*Math.Sin(i*.62),62+20*Math.Sin(i*.37),45+i*.36,22+14*Math.Sin(i*.83),5+3*Math.Sin(i*.28),"demo"));
-            for (int i=0;i<1800;i++) _history.Add(DateTimeOffset.Now.AddSeconds(2*i-3598),265+45*Math.Cos(.022*i)+32*Math.Sin(.03*i)+24*Math.Sin(.7*i));
+            _prefs.Location = new("Seattle", 47, -122, "America/Los_Angeles");
+            _prefs.Plug = "192.168.1.54";
+            _forecast = new(62, 2, 66, 54, [new("3 PM", 2, 63, null, 10), new("4 PM", 3, 61, null, 20), new("5 PM", 61, 59, null, 55), new("6 PM", 63, 56, null, 80)],
+                [new("Mon", 2, 65, 53, 10), new("Tue", 1, 67, 51, 0), new("Wed", 61, 58, 46, 90), new("Thu", 2, 63, 52, 20)]);
+            _home = new([new("groups/1", "Office", true, 72, true), new("groups/2", "Lounge", true, 46, true), new("lights/3", "Desk lamp", false, 50, true)], [new("a", "Reading", "groups/1")]);
+            _prefs.Pins.AddRange(_home.Lights.Select(l => l.Key));
+            _track = new("Spotify", "Daylight", "Aster Lane", null, true, 43, 188, true, true, true, true); _trackUpdated = DateTimeOffset.UtcNow;
+            for (int i = 0; i < 32; i++) _metrics.Add(new(38 + 14 * Math.Sin(i * .62), 62 + 20 * Math.Sin(i * .37), 45 + i * .36, 22 + 14 * Math.Sin(i * .83), 5 + 3 * Math.Sin(i * .28), "demo"));
+            for (int i = 0; i < 1800; i++) _history.Add(DateTimeOffset.Now.AddSeconds(2 * i - 3598), 265 + 45 * Math.Cos(.022 * i) + 32 * Math.Sin(.03 * i) + 24 * Math.Sin(.7 * i));
             Relayout(false); await Capture("dashboard");
-            Listen(); await Capture("listening");
-            StopListening();
-            if (_speech.Buffer.Lines.Length>0 || _compact) throw new Exception("Stop");
-            BeginEdit(); Layout.Resize(Tiles,5,false,750); Relayout(false); await Capture("edit"); FinishEdit(true);
-            Settings(0); await Capture("settings");
-            _prefs.Tiles[4].Enabled=false; Relayout(); HideSettings(); await Capture("five");
-            _prefs.Tiles[4].Enabled=true; Relayout();
-            if (_boxes[5].Width!=750) throw new Exception("Manual restore");
-            _days=true; WeatherTile(); _palette="groups/1"; LightsTile(); await Capture("palette");
-            for (int i=1;i<5;i++) { Settings(i); await Task.Delay(100); }
+            await Press(_panels[0], "Listen");
+            if (!Listening || !_compact || _speech.Buffer.Lines.Length != 2) throw new Exception("Listen");
+            await Capture("listening");
+            await Press(_panels[0], "Stop");
+            if (_speech.Buffer.Lines.Length > 0 || _compact) throw new Exception("Stop");
+            await Press(_bar, "Edit tile sizes");
+            Layout.Resize(Tiles, 5, false, 750); PreviewResize(); await Capture("edit");
+            await Press(_bar, "Save tile sizes");
+            await Press(_bar, "Settings"); await Capture("settings");
+            _prefs.Tiles[4].Enabled = false; Relayout(); HideSettings(); await Capture("five");
+            _prefs.Tiles[4].Enabled = true; Relayout();
+            if (_boxes[5].Width != 750) throw new Exception("Manual restore");
+            await Press(_panels[4], "Show the next four days");
+            if (!_days) throw new Exception("Forecast row");
+            _palette = "groups/1"; LightsTile(); await Capture("palette");
+            for (int i = 1; i < 5; i++) { Settings(i); await Task.Delay(100); }
             HideSettings();
-            _root.RequestedTheme=ElementTheme.Dark;
-            _palette=null; _days=false; _prefs.Tiles[5].Preset(1); Relayout(false);
+            _root.RequestedTheme = ElementTheme.Dark;
+            _palette = null; _days = false; _prefs.Tiles[5].Preset(1); Relayout(false);
             await Capture("dark");
-            for (int i=0;i<4;i++)
+            for (int i = 0; i < 4; i++)
             {
-                Sample(new(31,56,40,19,5,"demo"));
+                Sample(new(31, 56, 40, 19, 5, "demo"));
                 await Task.Delay(250);
             }
             await _media.Read(Lifetime);
-            File.WriteAllText("smoke.ok","All windows rendered.");
+            File.WriteAllText("smoke.ok", "All windows rendered.");
             Close();
         }
-        catch(Exception ex) { File.WriteAllText("crash.txt",ex.ToString()); Environment.Exit(1); }
+        catch (Exception ex) { File.WriteAllText("crash.txt", ex.ToString()); Environment.Exit(1); }
     }
 }

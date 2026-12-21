@@ -1,6 +1,5 @@
 """Private pipe adapter for Sunno. Only the model survives between sessions."""
 import json
-import os
 import sys
 import threading
 import time

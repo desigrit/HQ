@@ -1,2 +1,60 @@
 # HQ
-Touchscreen command center for a Windows companion display
+
+HQ is a Windows companion dashboard for a 1920 × 720 touchscreen. Control the room, follow speech and check your PC while your main screen stays on the task at hand.
+
+## Get started
+
+1. Download the [latest Windows release](https://github.com/desigrit/HQ/releases/latest). Choose x64 for an Intel or AMD PC, or ARM64 for a Windows on Arm PC.
+2. Extract the **entire ZIP** to a short path such as `C:\HQ`. Keep `HQ.exe`, its libraries and the `backend` folder together.
+3. Run **HQ.exe**. HQ looks for the 1920 × 720 screen. Choose another screen under **Settings > Display**. F11 switches between full screen and a window. Escape closes the current panel.
+4. In **Settings > Tiles**, turn on the tiles you need. Tap S, M or L for a preset. The pencil beside Settings unlocks resize handles. Save locks the new sizes and marks edited tiles **Manual**. Selecting a preset clears that tile’s override. The other tiles share space proportionally as you hide and restore tiles.
+
+The portable build targets Windows 10 version 2004 or newer and Windows 11. It includes .NET, the Windows App SDK and the local caption runtime.
+
+## Everyday use
+
+### Live captions
+
+Tap **Listen**, then **Download** on first use to get Whisper base. HQ uses Sunno’s local speech recognition. Microphone uses your Windows input, PC audio follows playback and Both uses the two default devices. Choose a source before or during listening. HQ remembers the choice.
+
+**Stop** ends capture, clears text immediately and restores the dashboard. Nothing is recorded. The speech model stays loaded for five idle minutes so a quick restart skips loading. If capture is unavailable, check Windows audio devices and microphone access for desktop apps.
+
+### Lights
+
+Open **Settings > Lights**, enter the Bridge’s local IPv4 address, press its physical link button and tap **Pair**. Pin the lights, rooms and zones you want. Only devices your Hue Bridge exposes appear. Google Home can keep using the same Bridge.
+
+Tap a switch for power. Swipe anywhere across a dimmable favorite for brightness. Tap the palette beside the percentage for supported colors and room or zone scenes. The app pins the local HTTPS certificate at pairing. Pair again after a Bridge certificate change.
+
+### Shelly power
+
+In **Settings > Devices**, enter the local address for one metering plug. Add credentials if required, then tap **Test and save**. HQ reads generation 1 meter 0 or newer switch 0 over the LAN. The graph fills as the app collects readings and keeps a rolling hour in memory. Drag to inspect a reading. Release to return to live watts. Missing readings leave gaps.
+
+### Now playing
+
+Start media in Spotify, a browser, Media Player or another player that publishes a Windows media session. Windows picks between simultaneous players. Artwork, seeking, skipping and play controls follow the capabilities the player reports.
+
+- For VLC without a Windows session, enable VLC’s Web interface with a password on localhost. Match the port and password in **Settings > Devices**. HQ contacts only `127.0.0.1` for this fallback. Keep the interface restricted to your PC.
+- The modern Windows Media Player uses Windows media sessions. Legacy `wmplayer.exe` needs an SMTC provider such as [WmpSmtcBridge](https://github.com/jayfunc/WmpSmtcBridge).
+
+### Weather and performance
+
+In **Settings > Weather**, search for a city or postal code and select the correct location and units. Tap anywhere in the lower forecast row to toggle the next four hours and the next four days. Weather and location data come from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). HQ rounds temperatures and groups forecasts into four slots.
+
+Performance shows CPU utilization, the busiest GPU engine, dedicated video memory and network transfer rates. The solid GPU trace and dashed VRAM trace use the same percentage scale. The meters move to the top during captions. Choose visible meters under **Settings > Tiles**. Unavailable counters show N/A.
+
+## Data and connections
+
+Settings live in `%LOCALAPPDATA%\HQ\settings.json`. Device passwords and the Hue key use Windows data protection for the current account. Location queries go to Open-Meteo. The model is downloaded on demand. Audio and captions stay on the PC. The dashboard communicates with its speech process over private pipes.
+
+## Development
+
+Use a Windows machine with the .NET 9 SDK, a Windows 10 or 11 SDK, and PowerShell 7. The application targets .NET 8. The runtime script verifies a pinned [Sunno release](https://github.com/desigrit/sunno/releases/tag/v1.0.99.0) and extracts only its backend. The source, licence and bundled dependencies are listed in [the licence](engine/LICENSE.Sunno.txt) and [notices](engine/NOTICE.Sunno.md). In the portable package, both files are in the backend directory.
+
+```powershell
+dotnet run --project tests/HQ.Tests.csproj -c Release
+dotnet publish src/HQ/HQ.csproj -r win-x64 -c Release -o artifacts/win-x64
+./build/engine.ps1 -Architecture x64
+./build/package.ps1 -Architecture x64
+```
+
+For ARM64 use `win-arm64` and `-Architecture arm64`. The Windows workflow also launches the x64 dashboard on an isolated runner, captures its states, verifies a synthesized sentence through the local caption engine and builds the ARM64 package. Main produces the versioned ZIP files used in releases.

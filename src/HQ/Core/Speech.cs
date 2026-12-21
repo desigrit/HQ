@@ -9,74 +9,85 @@ public sealed class CaptionBuffer
     public bool Live { get; private set; }
     public DateTimeOffset? Expiry { get; private set; }
     public string Status { get; private set; } = "";
-    readonly SortedDictionary<int,string> _lines=[];
-    readonly HashSet<int> _final=[];
+    readonly SortedDictionary<int, string> _lines = [];
+    readonly HashSet<int> _final = [];
     public string[] Lines => _lines.Values.ToArray();
     public int Start()
     {
-        _lines.Clear(); _final.Clear(); Live=true; Expiry=null; Status="Preparing captions";
+        _lines.Clear(); _final.Clear(); Live = true; Expiry = null; Status = "Preparing captions";
         return ++Session;
     }
     public void Stop(DateTimeOffset now)
     {
         if (!Live) return;
-        Live=false; Session++; _lines.Clear(); _final.Clear(); Status=""; Expiry=now.AddMinutes(5);
+        Live = false; Session++; _lines.Clear(); _final.Clear(); Status = ""; Expiry = now.AddMinutes(5);
     }
-    public bool Apply(int session,string kind,int id,string text)
+    public bool Apply(int session, string kind, int id, string text)
     {
-        if (!Live || session!=Session) return false;
-        if (kind=="status") { Status=text; return true; }
+        if (!Live || session != Session) return false;
+        if (kind == "status") { Status = text; return true; }
         if (_final.Contains(id)) return false;
-        if (kind=="discard") _lines.Remove(id);
+        if (kind == "discard") _lines.Remove(id);
         else if (kind is "partial" or "final")
         {
-            _lines[id]=text.Trim();
-            if (kind=="final") _final.Add(id);
+            _lines[id] = text.Trim();
+            if (kind == "final") _final.Add(id);
         }
         else return false;
-        while (_lines.Count>12) { int key=_lines.First().Key; _lines.Remove(key); _final.Remove(key); }
+        while (_lines.Count > 12) { int key = _lines.First().Key; _lines.Remove(key); _final.Remove(key); }
         return true;
     }
 }
 
 public sealed class Speech : IDisposable
 {
-    public CaptionBuffer Buffer { get; }=new();
+    public CaptionBuffer Buffer { get; } = new();
     public event Action? Changed;
     public event Action<string>? Failed;
-    static readonly string[] Inputs=["microphone","loopback","combined"];
+    static readonly string[] Inputs = ["microphone", "loopback", "combined"];
     readonly Action<Action> _post;
     Process? _engine;
     CancellationTokenSource? _idle;
-    public Speech(Action<Action> post) => _post=post;
+    public Speech(Action<Action> post) => _post = post;
 
     public void Start(int input)
     {
         _idle?.Cancel();
-        int id=Buffer.Start();
+        int id = Buffer.Start();
         Changed?.Invoke();
+        _post(() => BeginCapture(id, input));
+    }
+
+    void BeginCapture(int id, int input)
+    {
+        if (Buffer.Session != id || !Buffer.Live) return;
         try
         {
-            if (_engine is not {HasExited:false})
+            if (_engine is not { HasExited: false })
             {
                 Close();
-                string root=Path.Combine(AppContext.BaseDirectory,"backend");
-                var info=new ProcessStartInfo(Path.Combine(root,"python","python.exe"))
+                string root = Path.Combine(AppContext.BaseDirectory, "backend");
+                var info = new ProcessStartInfo(Path.Combine(root, "python", "python.exe"))
                 {
-                    WorkingDirectory=root, UseShellExecute=false, CreateNoWindow=true,
-                    RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true
+                    WorkingDirectory = root,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
                 };
-                info.ArgumentList.Add("-u"); info.ArgumentList.Add(Path.Combine(root,"hq_speech.py"));
-                info.Environment["Sunno_DATA_DIR"]=Path.Combine(Preferences.Folder,"Speech");
-                info.Environment["PYTHONNOUSERSITE"]="1";
-                info.Environment["PYTHONPATH"]=root;
-                info.Environment["PYTHONUTF8"]="1";
-                info.Environment["HF_HUB_DISABLE_TELEMETRY"]="1";
-                _engine=Process.Start(info)!;
+                info.ArgumentList.Add("-u"); info.ArgumentList.Add(Path.Combine(root, "hq_speech.py"));
+                info.Environment["Sunno_DATA_DIR"] = Path.Combine(Preferences.Folder, "Speech");
+                info.Environment["PYTHONNOUSERSITE"] = "1";
+                info.Environment["PYTHONPATH"] = root;
+                info.Environment["PYTHONUTF8"] = "1";
+                info.Environment["HF_HUB_DISABLE_TELEMETRY"] = "1";
+                info.Environment["HF_HUB_DISABLE_XET"] = "1";
+                _engine = Process.Start(info)!;
                 _engine.BeginErrorReadLine();
-                _=ReadAsync(_engine);
+                _ = ReadAsync(_engine);
             }
-            _engine.StandardInput.WriteLine(JsonSerializer.Serialize(new {session=id,source=Inputs[input]}));
+            _engine.StandardInput.WriteLine(JsonSerializer.Serialize(new { session = id, source = Inputs[input] }));
         }
         catch (Exception e) { Fail(e is System.ComponentModel.Win32Exception ? "Speech runtime missing. Extract the complete release." : "Couldn’t start captions. Tap Listen to retry."); }
     }
@@ -87,15 +98,15 @@ public sealed class Speech : IDisposable
         {
             while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is string line)
             {
-                using var json=JsonDocument.Parse(line);
-                var m=json.RootElement;
-                int id=m.GetProperty("session").GetInt32(), key=m.GetProperty("key").GetInt32();
-                string kind=m.GetProperty("kind").GetString()!, text=m.GetProperty("text").GetString()!;
-                _post(()=>{if (_engine==process && Buffer.Apply(id,kind,key,text)) Changed?.Invoke();});
+                using var json = JsonDocument.Parse(line);
+                var m = json.RootElement;
+                int id = m.GetProperty("session").GetInt32(), key = m.GetProperty("key").GetInt32();
+                string kind = m.GetProperty("kind").GetString()!, text = m.GetProperty("text").GetString()!;
+                _post(() => { if (_engine == process && Buffer.Apply(id, kind, key, text)) Changed?.Invoke(); });
             }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or JsonException or InvalidOperationException) { }
-        _post(()=>{ if (_engine==process && Buffer.Live) Fail("Check your audio devices and speech model download, then retry."); });
+        _post(() => { if (_engine == process && Buffer.Live) Fail("Check your audio devices and speech model download, then retry."); });
     }
     void Fail(string error)
     {
@@ -107,23 +118,28 @@ public sealed class Speech : IDisposable
         Buffer.Stop(DateTimeOffset.UtcNow);
         try { _engine?.StandardInput.WriteLine("{\"source\":null}"); } catch { Close(); }
         Changed?.Invoke();
-        _idle?.Cancel(); _idle?.Dispose(); _idle=new();
-        _=UnloadAsync(_idle.Token);
+        _idle?.Cancel(); _idle?.Dispose(); _idle = new();
+        _ = UnloadAsync(_idle.Token);
     }
     async Task UnloadAsync(CancellationToken token)
     {
         try
         {
-            await Task.Delay(TimeSpan.FromMinutes(5),token).ConfigureAwait(false);
-            _post(()=>{if (!token.IsCancellationRequested && !Buffer.Live) Close();});
+            await Task.Delay(TimeSpan.FromMinutes(5), token).ConfigureAwait(false);
+            _post(() => { if (!token.IsCancellationRequested && !Buffer.Live) Close(); });
         }
         catch (OperationCanceledException) { }
     }
     void Close()
     {
-        var p=_engine; _engine=null;
-        if (p==null) return;
-        try { if (!p.HasExited) p.Kill(true); } catch (InvalidOperationException) { }
+        var p = _engine; _engine = null;
+        if (p == null) return;
+        try { if (!p.HasExited) p.Kill(true); }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
+        {
+            // A closed input stream also instructs the adapter to release capture and exit.
+            try { p.StandardInput.Close(); } catch (IOException) { }
+        }
         p.Dispose();
     }
     public void Dispose() { _idle?.Cancel(); _idle?.Dispose(); Close(); }

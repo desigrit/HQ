@@ -30,13 +30,15 @@ public sealed class Preferences
     {
         try
         {
-            var p = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FileName))!;
-            if (p.Tiles is not { Length: 6 } || p.Tiles.Any(t => t is null || t.Size is < 0 or > 2)
+            var p = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FileName));
+            if (p?.Tiles is not { Length: 6 } || p.Tiles.Any(t => t is null || t.Size is < 0 or > 2)
                 || p.Meters is not { Length: 3 } || !p.Meters.Contains(true) || p.Source is < 0 or > 2
+                || p.Bridge is null || p.HueKey is null || p.Plug is null || p.Certificate is null
+                || p.Location is { Name: null } or { Timezone: null }
                 || p.Pins is null || p.VlcPort is < 1 or > 65535) return new();
             return p;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NullReferenceException) { return new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
     }
 
     public void Save()

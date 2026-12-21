@@ -8,55 +8,55 @@ internal sealed partial class MainWindow
     int _page, _searchId;
     StackPanel? _options;
     UIElement? _shade;
-    static readonly string[] Pages=["Tiles","Lights","Weather","Devices","Display"];
+    static readonly string[] Pages = ["Tiles", "Lights", "Weather", "Devices", "Display"];
 
     void HideSettings()
     {
-        if (_settings==null) return;
-        _stage.Children.Remove(_settings); _settings=null; _options=null;
-        if (_shade!=null) _stage.Children.Remove(_shade);
-        _board.IsHitTestVisible=true; _board.RenderTransform=null; _searchId++;
+        if (_settings == null) return;
+        _stage.Children.Remove(_settings); _settings = null; _options = null;
+        if (_shade != null) _stage.Children.Remove(_shade);
+        _board.IsHitTestVisible = true; _board.RenderTransform = null; _searchId++;
         if (Motion)
         {
-            var transform=new CompositeTransform(); _board.RenderTransform=transform;
-            Animate(transform,"ScaleX",.56,1);Animate(transform,"ScaleY",.56,1);
-            Animate(transform,"TranslateX",810,0);Animate(transform,"TranslateY",164,0);
+            var transform = new CompositeTransform(); _board.RenderTransform = transform;
+            Animate(transform, "ScaleX", .56, 1); Animate(transform, "ScaleY", .56, 1);
+            Animate(transform, "TranslateX", 810, 0); Animate(transform, "TranslateY", 164, 0);
         }
         Save();
     }
     void Settings(int page)
     {
-        if (_draft!=null) return;
-        _page=page;
-        bool open=_settings==null;
+        if (_draft != null) return;
+        _page = page;
+        bool open = _settings == null;
         if (open)
         {
-            _board.IsHitTestVisible=false;
-            var transform=new CompositeTransform{ScaleX=.56,ScaleY=.56,TranslateX=810,TranslateY=164};
-            _board.RenderTransform=transform;
+            _board.IsHitTestVisible = false;
+            var transform = new CompositeTransform { ScaleX = .56, ScaleY = .56, TranslateX = 810, TranslateY = 164 };
+            _board.RenderTransform = transform;
             if (Motion)
             {
-                Animate(transform,"ScaleX",1,.56); Animate(transform,"ScaleY",1,.56);
-                Animate(transform,"TranslateX",0,810); Animate(transform,"TranslateY",0,164);
+                Animate(transform, "ScaleX", 1, .56); Animate(transform, "ScaleY", 1, .56);
+                Animate(transform, "TranslateX", 0, 810); Animate(transform, "TranslateY", 0, 164);
             }
-            var overlay=new Canvas{Background=Brush(Clear)}; _shade=overlay;
-            overlay.Tapped+=(_,_)=>HideSettings();
-            _stage.At(overlay,786,0,1134,720);
-            overlay.Label("Live preview",27,84,1000,52,25,Muted,true);
+            var overlay = new Canvas { Background = Brush(Clear) }; _shade = overlay;
+            overlay.Tapped += (_, _) => HideSettings();
+            _stage.At(overlay, 786, 0, 1134, 720);
+            overlay.Label("Live preview", 27, 84, 1000, 52, 25, Muted, true);
         }
         else _stage.Children.Remove(_settings!);
         _searchId++;
-        var panel=new Canvas{Background=Brush(Card)};
-        _settings=_stage.At(panel,0,0,780,720);
-        panel.Label("Settings",30,13,360,65,38,Ink,true);
-        panel.At(Btn("Done",HideSettings,size:23,bg:Ink,color:Bg),615,18,132,55);
-        for (int i=0;i<Pages.Length;i++)
+        var panel = new Canvas { Background = Brush(Card) };
+        _settings = _stage.At(panel, 0, 0, 780, 720);
+        panel.Label("Settings", 30, 13, 360, 65, 38, Ink, true);
+        panel.At(Btn("Done", HideSettings, size: 23, bg: Ink, color: Bg), 615, 18, 132, 55);
+        for (int i = 0; i < Pages.Length; i++)
         {
-            int index=i;
-            panel.At(Btn(Pages[i],()=>Settings(index),size:21,bg:page==i?Pad:Clear,color:page==i?Ink:Muted),22+146*i,90,142,53);
+            int index = i;
+            panel.At(Btn(Pages[i], () => Settings(index), size: 21, bg: page == i ? Pad : Clear, color: page == i ? Ink : Muted), 22 + 146 * i, 90, 142, 53);
         }
-        _options=new StackPanel{Spacing=10,Padding=new(0,4,0,24)};
-        panel.At(Scroll(_options),30,156,735,564);
+        _options = new StackPanel { Spacing = 10, Padding = new(0, 4, 0, 24) };
+        panel.At(Scroll(_options), 30, 156, 735, 564);
         switch (page)
         {
             case 0: TileSettings(); break;
@@ -67,224 +67,232 @@ internal sealed partial class MainWindow
         }
         if (open && Motion)
         {
-            var tx=new TranslateTransform(); panel.RenderTransform=tx; Animate(tx,"X",-160,0);
-            Animate(panel,"Opacity",0,1,210);
+            var tx = new TranslateTransform(); panel.RenderTransform = tx; Animate(tx, "X", -160, 0);
+            Animate(panel, "Opacity", 0, 1, 210);
         }
     }
 
-    Canvas Row(double height=62)
+    Canvas Row(double height = 62)
     {
-        var row=new Canvas{Width=710,Height=height,HorizontalAlignment=HorizontalAlignment.Left};
+        var row = new Canvas { Width = 710, Height = height, HorizontalAlignment = HorizontalAlignment.Left };
         _options!.Children.Add(row); return row;
     }
-    TextBlock Hint(string message,bool title=false)
+    TextBlock Hint(string message, bool title = false)
     {
-        var t=Text(message,title?24:20,title?Ink:Muted,title);
-        t.TextWrapping=TextWrapping.Wrap; t.Margin=new(3,title?8:0,20,4);
+        var t = Text(message, title ? 24 : 20, title ? Ink : Muted, title);
+        t.TextWrapping = TextWrapping.Wrap; t.Margin = new(3, title ? 8 : 0, 20, 4);
         _options!.Children.Add(t); return t;
     }
     void TileSettings()
     {
-        for (int id=0;id<6;id++)
+        for (int id = 0; id < 6; id++)
         {
-            int i=id;
-            var t=_prefs.Tiles[i]; var row=Row(64);
+            int i = id;
+            var t = _prefs.Tiles[i]; var row = Row(64);
             void Toggle()
             {
-                t.Enabled=!t.Enabled;
-                if (i==0 && !t.Enabled)
+                t.Enabled = !t.Enabled;
+                if (i == 0 && !t.Enabled)
                 {
-                    _modelRequest=false;
+                    _modelRequest = false;
                     if (_speech.Buffer.Live) StopListening();
                 }
-                _palette=null;
-                if (t.Enabled && i==4) Wake(_weatherSignal);
-                if (t.Enabled && i==2) WakeMedia();
+                _palette = null;
+                if (t.Enabled && i == 4) Wake(_weatherSignal);
+                if (t.Enabled && i == 2) WakeMedia();
                 Relayout(); Save(); Settings(0);
             }
-            row.At(Switch("Show "+Layout.Titles[i],t.Enabled,Toggle),0,0,74,64);
-            row.Label(Layout.Titles[i],94,0,235,t.Manual?38:64,25,t.Enabled?Ink:Muted,true);
-            if (t.Manual) row.Label("Manual",95,35,184,28,18,Teal,true);
-            row.At(Round(Pad,33),403,2,301,60);
-            for (int j=0;j<3;j++)
+            row.At(Switch("Show " + Layout.Titles[i], t.Enabled, Toggle), 0, 0, 74, 64);
+            row.Label(Layout.Titles[i], 94, 0, 235, t.Manual ? 38 : 64, 25, t.Enabled ? Ink : Muted, true);
+            if (t.Manual) row.Label("Manual", 95, 35, 184, 28, 18, Teal, true);
+            row.At(Round(Pad, 33), 403, 2, 301, 60);
+            for (int j = 0; j < 3; j++)
             {
-                int n=j; bool selected=!t.Manual && t.Size==n;
-                var preset=Btn(new[]{"S","M","L"}[j],()=>{t.Preset(n);Relayout();Save(); Settings(0);},
-                    size:22,bg:selected?Ink:Pad,color:selected?Bg:Ink);
-                preset.Named(Layout.Titles[i]+" "+new[]{"small","medium","large"}[j]);
-                preset.IsEnabled=t.Enabled;
-                row.At(preset,407+98*j,6,96,52);
+                int n = j; bool selected = !t.Manual && t.Size == n;
+                var preset = Btn(new[] { "S", "M", "L" }[j], () => { t.Preset(n); Relayout(); Save(); Settings(0); },
+                    size: 22, bg: selected ? Ink : Pad, color: selected ? Bg : Ink);
+                preset.Named(Layout.Titles[i] + " " + new[] { "small", "medium", "large" }[j]);
+                preset.IsEnabled = t.Enabled;
+                row.At(preset, 407 + 98 * j, 6, 96, 52);
             }
         }
-        var meters=Row(64);
-        string[] names=["CPU","GPU + VRAM","Network"];
-        for (int i=0;i<3;i++)
+        var meters = Row(64);
+        string[] names = ["CPU", "GPU + VRAM", "Network"];
+        for (int i = 0; i < 3; i++)
         {
-            int index=i; bool selected=_prefs.Meters[i];
-            var option=Btn(names[i],()=>{
-                if (_prefs.Meters[index] && _prefs.Meters.Count(on=>on)==1) _prefs.Tiles[5].Enabled=false;
-                else _prefs.Meters[index]=!_prefs.Meters[index];
+            int index = i; bool selected = _prefs.Meters[i];
+            var option = Btn(names[i], () =>
+            {
+                if (_prefs.Meters[index] && _prefs.Meters.Count(on => on) == 1) _prefs.Tiles[5].Enabled = false;
+                else _prefs.Meters[index] = !_prefs.Meters[index];
                 Save(); Relayout(); Settings(0);
-            },selected?"\uE73E":null,20,selected?Ink:Pad,selected?Bg:Ink);
-            option.IsEnabled=_prefs.Tiles[5].Enabled;
-            meters.At(option,5+i*236,3,225,55);
+            }, selected ? "\uE73E" : null, 20, selected ? Ink : Pad, selected ? Bg : Ink);
+            option.IsEnabled = _prefs.Tiles[5].Enabled;
+            meters.At(option, 5 + i * 236, 3, 225, 55);
         }
     }
     void LightSettings()
     {
-        Hint("Philips Hue Bridge",true);
+        Hint("Philips Hue Bridge", true);
         Hint("Press the round button on your Bridge, then tap Pair.");
-        var line=Row();
-        var ip=line.At(Field("Bridge IPv4 address",_prefs.Bridge),0,2,520,55);
-        var message=Text(_hueOffline?"Bridge offline. Check the address and pair again.":"",19,Muted);
-        message.TextWrapping=TextWrapping.Wrap; message.Show(_hueOffline);
-        var pair=Btn("Pair",()=>{},size:22,bg:Ink,color:Bg);
-        line.At(pair,538,2,164,55);
-        pair.Click+=async (_,_)=>{
-            pair.IsEnabled=false;
+        var line = Row();
+        var ip = line.At(Field("Bridge IPv4 address", _prefs.Bridge), 0, 2, 520, 55);
+        var message = Text(_hueOffline ? "Bridge offline. Check the address and pair again." : "", 19, Muted);
+        message.TextWrapping = TextWrapping.Wrap; message.Show(_hueOffline);
+        var pair = Btn("Pair", () => { }, size: 22, bg: Ink, color: Bg);
+        line.At(pair, 538, 2, 164, 55);
+        pair.Click += async (_, _) =>
+        {
+            pair.IsEnabled = false;
             try
             {
-                string address=Lan.Host(ip.Text);
-                var result=await Hue.Pair(address,Lifetime);
+                string address = Lan.Host(ip.Text);
+                var result = await Hue.Pair(address, Lifetime);
                 if (_closed) return;
-                if (_prefs.Certificate!=result.Certificate) _prefs.Pins.Clear();
-                _prefs.Bridge=address; _prefs.HueKey=Preferences.Protect(result.Key); _prefs.Certificate=result.Certificate;
-                _hueOffline=false; ConnectHue(); Save(); LightsTile(); if (_page==1 && _settings!=null) Settings(1);
+                if (_prefs.Certificate != result.Certificate) _prefs.Pins.Clear();
+                _prefs.Bridge = address; _prefs.HueKey = Preferences.Protect(result.Key); _prefs.Certificate = result.Certificate;
+                _hueOffline = false; ConnectHue(); Save(); LightsTile(); if (_page == 1 && _settings != null) Settings(1);
                 Notice("Bridge paired. Choose the favorites to show.");
             }
             catch (Exception e)
             {
-                message.Text=e is ArgumentException or InvalidOperationException ? e.Message : "Couldn’t pair. Check the Bridge address and press its button again.";
+                message.Text = e is ArgumentException or InvalidOperationException ? e.Message : "Couldn’t pair. Check the Bridge address and press its button again.";
                 message.Show(true);
             }
-            finally { pair.IsEnabled=true; }
+            finally { pair.IsEnabled = true; }
         };
         _options!.Children.Add(message);
-        if (_prefs.HueKey.Length==0) return;
-        var pins=Hint($"Favorites   ·   {_prefs.Pins.Count} pinned",true);
-        if (_home.Lights.Length==0) Hint("Waiting for the Bridge to report lights and rooms.");
+        if (_prefs.HueKey.Length == 0) return;
+        var pins = Hint($"Favorites   ·   {_prefs.Pins.Count} pinned", true);
+        if (_home.Lights.Length == 0) Hint("Waiting for the Bridge to report lights and rooms.");
         foreach (var lamp in _home.Lights)
         {
-            var row=Row(59); bool pinned=_prefs.Pins.Contains(lamp.Key);
-            row.Label(lamp.Name,4,0,378,58,23,Ink,true);
-            row.Label(lamp.Key.StartsWith("groups/")?"Group":"Light",390,0,95,58,18,Muted);
-            Button? button=null;
+            var row = Row(59); bool pinned = _prefs.Pins.Contains(lamp.Key);
+            row.Label(lamp.Name, 4, 0, 378, 58, 23, Ink, true);
+            row.Label(lamp.Key.StartsWith("groups/") ? "Group" : "Light", 390, 0, 95, 58, 18, Muted);
+            Button? button = null;
             void Paint()
             {
-                if (button!=null) row.Children.Remove(button);
-                button=row.At(Btn(pinned?"Pinned":"Pin",()=>{
+                if (button != null) row.Children.Remove(button);
+                button = row.At(Btn(pinned ? "Pinned" : "Pin", () =>
+                {
                     if (pinned) _prefs.Pins.Remove(lamp.Key); else _prefs.Pins.Add(lamp.Key);
-                    pinned=!pinned; Save(); _palette=null; LightsTile();
-                    pins.Text=$"Favorites   ·   {_prefs.Pins.Count} pinned"; Paint();
-                },pinned?"\uE73E":"\uE718",20,pinned?Ink:Pad,pinned?Bg:Ink),530,1,171,54);
+                    pinned = !pinned; Save(); _palette = null; LightsTile();
+                    pins.Text = $"Favorites   ·   {_prefs.Pins.Count} pinned"; Paint();
+                }, pinned ? "\uE73E" : "\uE718", 20, pinned ? Ink : Pad, pinned ? Bg : Ink), 530, 1, 171, 54);
             }
             Paint();
         }
     }
     void WeatherSettings()
     {
-        Hint("Temperature",true);
-        var choices=Row();
-        for (int i=0;i<2;i++)
+        Hint("Temperature", true);
+        var choices = Row();
+        for (int i = 0; i < 2; i++)
         {
-            bool us=i==0, selected=_prefs.Fahrenheit==us;
-            choices.At(Btn(us?"Fahrenheit  °F":"Celsius  °C",()=>{
-                if (_prefs.Fahrenheit!=us) { _prefs.Fahrenheit=us; RefreshWeather(); Settings(2); }
-            },size:21,bg:selected?Ink:Pad,color:selected?Bg:Ink),i*243,0,231,58);
+            bool us = i == 0, selected = _prefs.Fahrenheit == us;
+            choices.At(Btn(us ? "Fahrenheit  °F" : "Celsius  °C", () =>
+            {
+                if (_prefs.Fahrenheit != us) { _prefs.Fahrenheit = us; RefreshWeather(); Settings(2); }
+            }, size: 21, bg: selected ? Ink : Pad, color: selected ? Bg : Ink), i * 243, 0, 231, 58);
         }
-        Hint(_prefs.Location?.Name??"Forecast location",true);
-        var line=Row();
-        var query=line.At(Field("City or postal code",""),0,0,521,56);
-        var status=Hint("Search by city or postal code, then choose a location.");
-        var results=new StackPanel{Spacing=6}; _options!.Children.Add(results);
+        Hint(_prefs.Location?.Name ?? "Forecast location", true);
+        var line = Row();
+        var query = line.At(Field("City or postal code", ""), 0, 0, 521, 56);
+        var status = Hint("Search by city or postal code, then choose a location.");
+        var results = new StackPanel { Spacing = 6 }; _options!.Children.Add(results);
         async Task Search()
         {
-            if (query.Text.Trim().Length<2) {status.Text="Enter at least two characters.";return;}
-            int request=++_searchId;
-            results.Children.Clear(); status.Text="Searching…";
+            if (query.Text.Trim().Length < 2) { status.Text = "Enter at least two characters."; return; }
+            int request = ++_searchId;
+            results.Children.Clear(); status.Text = "Searching…";
             try
             {
-                var places=await Forecast.Search(query.Text,Lifetime);
-                if (request!=_searchId || _closed) return;
-                status.Text=places.Length==0?"No results. Try a nearby city.":"Select the location for your forecast.";
+                var places = await Forecast.Search(query.Text, Lifetime);
+                if (request != _searchId || _closed) return;
+                status.Text = places.Length == 0 ? "No results. Try a nearby city." : "Select the location for your forecast.";
                 foreach (var place in places)
                 {
-                    var result=Btn(place.Name,()=>{
-                        _prefs.Location=place; RefreshWeather(); Settings(2);
-                    },size:20);
-                    result.Height=56; results.Children.Add(result);
+                    var result = Btn(place.Name, () =>
+                    {
+                        _prefs.Location = place; RefreshWeather(); Settings(2);
+                    }, size: 20);
+                    result.Height = 56; results.Children.Add(result);
                 }
             }
-            catch { if (request==_searchId) status.Text="Couldn’t reach Open-Meteo. Check your connection and try again."; }
+            catch { if (request == _searchId) status.Text = "Couldn’t reach Open-Meteo. Check your connection and try again."; }
         }
-        line.At(Btn("Search",()=>_=Search(),size:21,bg:Ink,color:Bg),538,0,164,56);
-        query.KeyDown+=(_,e)=>{if(e.Key==VirtualKey.Enter) _=Search();};
+        line.At(Btn("Search", () => _ = Search(), size: 21, bg: Ink, color: Bg), 538, 0, 164, 56);
+        query.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) _ = Search(); };
         Hint("Forecast and geocoding by Open-Meteo.");
-        Row().At(Btn("Weather data and licence",async ()=>await Launcher.LaunchUriAsync(new Uri("https://open-meteo.com/en/licence")),"\uE8A7",18,Clear,Teal),0,0,300,50);
+        Row().At(Btn("Weather data and licence", async () => await Launcher.LaunchUriAsync(new Uri("https://open-meteo.com/en/licence")), "\uE8A7", 18, Clear, Teal), 0, 0, 300, 50);
     }
-    PasswordBox Password(string label,string current)
+    PasswordBox Password(string label, string current)
     {
-        var field=new PasswordBox{Password=Preferences.Reveal(current),PlaceholderText=label,FontSize=21,CornerRadius=new(14),Padding=new(14,9,12,8),VerticalContentAlignment=VerticalAlignment.Center};
-        field.Named(label);return field;
+        var field = new PasswordBox { Password = Preferences.Reveal(current), PlaceholderText = label, FontSize = 21, CornerRadius = new(14), Padding = new(14, 9, 12, 8), VerticalContentAlignment = VerticalAlignment.Center };
+        field.Named(label); return field;
     }
     void DeviceSettings()
     {
-        Hint("Shelly plug",true);
+        Hint("Shelly plug", true);
         Hint("Use the local IP of your metering plug. Leave the password empty if the plug has no sign-in.");
-        var line=Row();
-        var ip=line.At(Field("Plug IPv4 address",_prefs.Plug),0,0,411,56);
-        var user=line.At(Field("Username",_prefs.PlugUser),425,0,276,56);
-        var auth=Row();
-        var password=auth.At(Password("Plug password",_prefs.PlugPassword),0,0,411,56);
-        Button? connect=null;
+        var line = Row();
+        var ip = line.At(Field("Plug IPv4 address", _prefs.Plug), 0, 0, 411, 56);
+        var user = line.At(Field("Username", _prefs.PlugUser), 425, 0, 276, 56);
+        var auth = Row();
+        var password = auth.At(Password("Plug password", _prefs.PlugPassword), 0, 0, 411, 56);
+        Button? connect = null;
         async Task Pair()
         {
-            connect!.IsEnabled=false;
+            connect!.IsEnabled = false;
             try
             {
-                string host=Lan.Host(ip.Text), name=user.Text.Trim(), secret=password.Password;
-                using var test=new Shelly(host,name,secret);
-                double reading=await test.Watts(Lifetime);
+                string host = Lan.Host(ip.Text), name = user.Text.Trim(), secret = password.Password;
+                using var test = new Shelly(host, name, secret);
+                double reading = await test.Watts(Lifetime);
                 if (_closed) return;
-                if (_prefs.Plug!=host) { _history=new(); _lastGood=default; }
-                _prefs.Plug=host; _prefs.PlugUser=name; _prefs.PlugPassword=Preferences.Protect(secret);
+                if (_prefs.Plug != host) { _history = new(); _lastGood = default; }
+                _prefs.Plug = host; _prefs.PlugUser = name; _prefs.PlugPassword = Preferences.Protect(secret);
                 ConnectShelly(); Save(); PowerTile();
                 Notice($"Plug connected   ·   {reading:0.#} W");
             }
-            catch(Exception e) { Notice(e is ArgumentException ? e.Message : "Could not read watts. Check the address, password and plug model."); }
-            finally {connect.IsEnabled=true;}
+            catch (Exception e) { Notice(e is ArgumentException ? e.Message : "Could not read watts. Check the address, password and plug model."); }
+            finally { connect.IsEnabled = true; }
         }
-        connect=auth.At(Btn("Test and save",()=>_=Pair(),size:21,bg:Ink,color:Bg),425,0,276,56);
-        Hint("VLC local controls",true);
+        connect = auth.At(Btn("Test and save", () => _ = Pair(), size: 21, bg: Ink, color: Bg), 425, 0, 276, 56);
+        Hint("VLC local controls", true);
         Hint("Windows selects the active player. If VLC is missing, enable its Web interface for localhost and enter its port and password here.");
-        var v=Row();
-        var port=v.At(Field("Port",_prefs.VlcPort.ToString()),0,0,121,56);
-        var pass=v.At(Password("VLC password",_prefs.VlcPassword),134,0,373,56);
-        v.At(Btn("Save",()=>{
-            if (!int.TryParse(port.Text,out int n) || n is <1 or >65535) { Notice("Enter a port between 1 and 65535."); return; }
-            _prefs.VlcPort=n; _prefs.VlcPassword=Preferences.Protect(pass.Password);
-            _media.ConfigureVlc(n,pass.Password); WakeMedia(); Save(); Notice(pass.Password.Length>0?"VLC settings saved.":"VLC local controls disabled.");
-        },size:21,bg:Ink,color:Bg),521,0,180,56);
+        var v = Row();
+        var port = v.At(Field("Port", _prefs.VlcPort.ToString()), 0, 0, 121, 56);
+        var pass = v.At(Password("VLC password", _prefs.VlcPassword), 134, 0, 373, 56);
+        v.At(Btn("Save", () =>
+        {
+            if (!int.TryParse(port.Text, out int n) || n is < 1 or > 65535) { Notice("Enter a port between 1 and 65535."); return; }
+            _prefs.VlcPort = n; _prefs.VlcPassword = Preferences.Protect(pass.Password);
+            _media.ConfigureVlc(n, pass.Password); WakeMedia(); Save(); Notice(pass.Password.Length > 0 ? "VLC settings saved." : "VLC local controls disabled.");
+        }, size: 21, bg: Ink, color: Bg), 521, 0, 180, 56);
         Hint("Clear the password and save to disable local VLC controls.");
     }
     void DisplaySettings()
     {
-        Hint("Companion display",true);
+        Hint("Companion display", true);
         Hint("Choose a display to fill its screen. HQ remembers your selection.");
-        int n=1;
+        int n = 1;
         foreach (var d in Displays())
         {
-            var bounds=d.OuterBounds;
-            string name=$"Display {n++}   ·   {bounds.Width} × {bounds.Height}"+(d.IsPrimary?"   ·   Primary":"");
-            var row=Row();
-            row.At(Btn(name,()=>{
-                _prefs.Display=d.DisplayId.Value.ToString(); _prefs.FullScreen=true; Save(); HideSettings(); SetScreen(d,true);
-            },"\uE7F8",22),0,0,695,59);
+            var bounds = d.OuterBounds;
+            string name = $"Display {n++}   ·   {bounds.Width} × {bounds.Height}" + (d.IsPrimary ? "   ·   Primary" : "");
+            var row = Row();
+            row.At(Btn(name, () =>
+            {
+                _prefs.Display = d.DisplayId.Value.ToString(); _prefs.FullScreen = true; Save(); HideSettings(); SetScreen(d, true);
+            }, "\uE7F8", 22), 0, 0, 695, 59);
         }
-        Row().At(Btn(AppWindow.Presenter.Kind==AppWindowPresenterKind.FullScreen?"Use a window":"Full screen",()=>{
+        Row().At(Btn(AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen ? "Use a window" : "Full screen", () =>
+        {
             HideSettings(); ToggleFull();
-        },"\uE740",21),0,0,277,57);
+        }, "\uE740", 21), 0, 0, 277, 57);
         Hint("F11 toggles full screen. Escape closes Settings or leaves full screen.");
-        Row().At(Btn("Exit HQ",()=>Close(),"\uE7E8",21),0,0,184,56);
+        Row().At(Btn("Exit HQ", () => Close(), "\uE7E8", 21), 0, 0, 184, 56);
     }
 }
