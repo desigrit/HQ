@@ -6,6 +6,8 @@ namespace HQ;
 
 internal sealed partial class MainWindow
 {
+    static bool VerifyThemeRestart => App.Testing && Environment.GetCommandLineArgs().Contains("--theme-restart");
+
     // Only entered by the isolated Windows CI job with --smoke. No devices or accounts.
     async Task SmokeTest()
     {
@@ -36,13 +38,22 @@ internal sealed partial class MainWindow
                 encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)bmp.PixelWidth, (uint)bmp.PixelHeight, 96, 96, bytes);
                 await encoder.FlushAsync();
             }
+            if (VerifyThemeRestart)
+            {
+                if (!Dark || _prefs.Theme != ThemeMode.Dark || _root.RequestedTheme != ElementTheme.Dark)
+                    throw new Exception("Saved theme was not applied at startup");
+                File.WriteAllText("restart.ok", "Dark theme restored on startup.");
+                Close();
+                return;
+            }
             await Capture("first-run");
             await Press(_panels[0], "Listen");
             if (!_modelRequest || Listening) throw new Exception("First Listen needs approval");
             await Press(_panels[0], "Cancel");
             _modelInfo = await Speech.Catalog(Lifetime);
             if (!_modelInfo.Select(m => m.Id).Order().SequenceEqual(SpeechModels.All.Select(m => m.Id).Order()) ||
-                _modelInfo.Count(m => m.Recommended) != 1) throw new Exception("Model catalog mismatch");
+                _modelInfo.Count(m => m.Recommended) != 1 || _modelInfo.Any(m => m.Device is not ("cpu" or "cuda")) ||
+                _modelInfo.Single(m => m.Id == "stream-en").Device != "cpu") throw new Exception("Model catalog mismatch");
             _modelInfo = _modelInfo.Select(s => s with { Ready = false }).ToArray();
             if (_panels[0].Children.OfType<Button>().Count() != 4) throw new Exception("Dashboard controls");
             await Press(_bar, "Settings");
@@ -115,16 +126,38 @@ internal sealed partial class MainWindow
             await Press(_panels[4], "Show the next four days");
             if (!_days) throw new Exception("Forecast row");
             _palette = "groups/1"; LightsTile(); await Capture("palette");
-            for (int i = 1; i < 5; i++) { Settings(i); await Task.Delay(100); }
+            for (int i = 1; i < 4; i++) { Settings(i); await Task.Delay(100); }
+            await Press(_settings!, "Display");
+            var system = _root.ActualTheme;
+            async Task Pick(ThemeMode choice, ElementTheme expected)
+            {
+                await Press((Canvas)_options!.Children[1], $"{choice} theme");
+                if (_prefs.Theme != choice || _root.RequestedTheme != WindowTheme(choice) ||
+                    _root.ActualTheme != expected || Dark != (expected == ElementTheme.Dark) ||
+                    ((SolidColorBrush)_board.Background).Color != Brush(Bg).Color ||
+                    !((Canvas)_options.Children[1]).Children.OfType<Button>().Any(b =>
+                        AutomationProperties.GetName(b) == $"{choice} theme, selected"))
+                    throw new Exception("Theme selection failed for " + choice);
+            }
+            await Pick(ThemeMode.Light, ElementTheme.Light);
+            await Pick(ThemeMode.Dark, ElementTheme.Dark);
+            await Pick(ThemeMode.System, system);
+            await Pick(ThemeMode.Dark, ElementTheme.Dark);
+            if (!_boxes.SequenceEqual(staggered)) throw new Exception("Theme changed tile sizes");
             HideSettings();
-            _root.RequestedTheme = ElementTheme.Dark;
-            await Task.Delay(160);
-            if (!Dark) throw new Exception("System theme change");
             _palette = null; _days = false; _prefs.Tiles[5].Preset(1); Relayout(false);
             await Capture("dark-individual-heights");
             foreach (var tile in _prefs.Tiles) tile.Preset(1);
             Relayout(false);
             await Capture("dark");
+            await Press(_bar, "Settings");
+            await Press(_settings!, "Display");
+            await Capture("theme-dark");
+            await Pick(ThemeMode.Light, ElementTheme.Light);
+            await Capture("theme-light");
+            await Pick(ThemeMode.Dark, ElementTheme.Dark);
+            _prefs.Save();
+            HideSettings();
             await Press(_panels[0], "Listen");
             await Capture("dark-listening");
             await Press(_panels[0], "Stop");
@@ -155,7 +188,7 @@ internal sealed partial class MainWindow
             if (_settings == null) throw new Exception("Tray settings");
             Closed += (_, _) =>
             {
-                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Windows, tray menu and exit passed. Explorer registration and recovery: " + trayAvailable);
+                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Windows, themes, tray menu and exit passed. Explorer registration and recovery: " + trayAvailable);
             };
             _tray.TestMenu(3);
         }

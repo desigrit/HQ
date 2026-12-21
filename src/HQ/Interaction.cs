@@ -267,6 +267,7 @@ internal sealed partial class MainWindow
         }
         if (_captionLayout != Listening) Relayout();
         else if (Listening) UpdateWords();
+        if (_settings != null && _page == CaptionPage && _shownDevice != _speech.Buffer.Device) Settings(CaptionPage);
     }
     void UpdateWords()
     {

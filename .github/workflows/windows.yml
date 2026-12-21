@@ -54,6 +54,8 @@ jobs:
           key: sunno-1.0.99-x64
       - name: Prepare x64 speech runtime
         run: ./build/engine.ps1
+      - name: Verify GPU library discovery and cache isolation
+        run: ./artifacts/win-x64/backend/python/python.exe -B tests/verify_gpu_cache.py
       - name: Publish native dashboard
         run: dotnet publish src/HQ/HQ.csproj -c Release -r win-x64 -o artifacts/win-x64
       - name: Exercise WinUI on the isolated runner

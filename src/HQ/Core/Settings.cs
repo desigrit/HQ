@@ -4,6 +4,8 @@ using System.Text.Json;
 
 namespace HQ;
 
+public enum ThemeMode { System = 0, Light = 1, Dark = 2 }
+
 public sealed class Preferences
 {
     public Tile[] Tiles { get; set; } = Enumerable.Range(0, 6).Select(_ => new Tile()).ToArray();
@@ -22,6 +24,7 @@ public sealed class Preferences
     public int VlcPort { get; set; } = 8080;
     public string Display { get; set; } = "";
     public bool FullScreen { get; set; } = true;
+    public ThemeMode Theme { get; set; } = ThemeMode.System;
     public bool ModelApproved { get; set; }
     public string Model { get; set; } = "base";
     public HashSet<string> ApprovedModels { get; set; } = [];
@@ -41,6 +44,7 @@ public sealed class Preferences
                 || p.Location is { Name: null } or { Timezone: null }
                 || p.Pins is null || p.VlcPort is < 1 or > 65535) return new();
             p.ApprovedModels ??= [];
+            if (!Enum.IsDefined(p.Theme)) p.Theme = ThemeMode.System;
             p.Model = SpeechModels.Find(p.Model).Id;
             return p;
         }

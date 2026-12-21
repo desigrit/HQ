@@ -9,23 +9,25 @@ public sealed class CaptionBuffer
     public bool Live { get; private set; }
     public DateTimeOffset? Expiry { get; private set; }
     public string Status { get; private set; } = "";
+    public string? Device { get; private set; }
     readonly SortedDictionary<int, string> _lines = [];
     readonly HashSet<int> _final = [];
     public string[] Lines => _lines.Values.ToArray();
     public int Start()
     {
-        _lines.Clear(); _final.Clear(); Live = true; Expiry = null; Status = "Preparing captions";
+        _lines.Clear(); _final.Clear(); Live = true; Expiry = null; Device = null; Status = "Preparing captions";
         return ++Session;
     }
     public void Stop(DateTimeOffset now)
     {
         if (!Live) return;
-        Live = false; Session++; _lines.Clear(); _final.Clear(); Status = ""; Expiry = now.AddMinutes(5);
+        Live = false; Session++; _lines.Clear(); _final.Clear(); Status = ""; Device = null; Expiry = now.AddMinutes(5);
     }
     public bool Apply(int session, string kind, int id, string text)
     {
         if (!Live || session != Session) return false;
         if (kind == "status") { Status = text; return true; }
+        if (kind == "device" && text is "cpu" or "cuda") { Device = text; return true; }
         if (_final.Contains(id)) return false;
         if (kind == "discard") _lines.Remove(id);
         else if (kind is "partial" or "final")
