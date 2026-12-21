@@ -23,7 +23,6 @@ DEFAULT_MODEL = "base"
 
 
 def choices():
-    # The packaged engine has a different supported set on Windows on Arm.
     return [m for m in models.catalog_for_platform() if models.auto_selectable(m["id"])]
 
 

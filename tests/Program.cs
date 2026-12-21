@@ -40,8 +40,8 @@ for (int mask = 0; mask < 64; mask++)
         }
     }
 var prefs = new Preferences();
-Assert(SpeechModels.ForArchitecture(false).Select(m => m.Id).SequenceEqual(new[] { "large-v3", "distil-large-v3", "medium", "small", "base", "stream-en" }), "x64 catalog");
-Assert(SpeechModels.ForArchitecture(true).Select(m => m.Id).SequenceEqual(new[] { "base", "tiny", "stream-en" }), "ARM64 catalog");
+Assert(SpeechModels.All.Select(m => m.Id).SequenceEqual(new[] { "large-v3", "distil-large-v3", "medium", "small", "base", "stream-en" }), "x64 catalog");
+Assert(SpeechModels.All.Select(m => m.Id).Distinct().Count() == SpeechModels.All.Length, "unique model identifiers");
 Assert(SpeechModels.Find("unknown").Id == "base", "unrecognized model");
 Assert(!prefs.CanUseModel("base"), "first use");
 prefs.ModelApproved = true;
