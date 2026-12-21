@@ -43,7 +43,7 @@ var prefs = new Preferences();
 Assert(SpeechModels.ForArchitecture(false).Select(m => m.Id).SequenceEqual(new[] { "large-v3", "distil-large-v3", "medium", "small", "base", "stream-en" }), "x64 catalog");
 Assert(SpeechModels.ForArchitecture(true).Select(m => m.Id).SequenceEqual(new[] { "base", "tiny", "stream-en" }), "ARM64 catalog");
 Assert(SpeechModels.Find("unknown").Id == "base", "unrecognized model");
-Assert(prefs.Appearance == "System" && !prefs.CanUseModel("base"), "first use");
+Assert(!prefs.CanUseModel("base"), "first use");
 prefs.ModelApproved = true;
 Assert(prefs.CanUseModel("base") && !prefs.CanUseModel("large-v3"), "v1 approval only covers Base");
 prefs.ApprovedModels.Add("small");
@@ -103,11 +103,11 @@ if (args.Contains("--ci-sensors") && Environment.GetEnvironmentVariable("GITHUB_
     string secret = Guid.NewGuid().ToString("N");
     string saved = Preferences.Protect(secret);
     Assert(saved != secret && Preferences.Reveal(saved) == secret, "Windows credential protection");
-    var roundTrip = new Preferences { Source = 2, Pins = ["lights/1"], HueKey = saved, Model = "small", Appearance = "Dark", ApprovedModels = ["small"] };
+    var roundTrip = new Preferences { Source = 2, Pins = ["lights/1"], HueKey = saved, Model = "small", ApprovedModels = ["small"] };
     Layout.Resize(roundTrip.Tiles, 4, false, 708);
     roundTrip.Save();
     var loaded = Preferences.Read();
-    Assert(loaded.Model == "small" && loaded.Appearance == "Dark" && loaded.CanUseModel("small") && !loaded.CanUseModel("medium"), "model and mode survive restart");
+    Assert(loaded.Model == "small" && loaded.CanUseModel("small") && !loaded.CanUseModel("medium"), "model selection and approval survive restart");
     Assert(loaded.Tiles[4].Manual && Layout.Arrange(loaded.Tiles)[4].Width == 708
         && loaded.Pins.Single() == "lights/1" && loaded.Source == 2, "preferences survive restart");
     using var monitor = new Sampler();

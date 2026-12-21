@@ -297,7 +297,7 @@ internal sealed partial class MainWindow
     {
         if (_modelInfo.Length == 0 && !_readingCatalog && !_catalogFailed && !App.Testing) _ = ReadCatalog();
         var head = Row(45);
-        head.At(new SunnoMark(), 0, 2, 41, 41);
+        head.At(SunnoMark(), 0, 2, 41, 41);
         head.Label("Speech model", 53, 0, 305, 45, 26, Ink, true);
         head.Label("powered by Sunno", 400, 0, 303, 45, 19, SunnoText, true, TextAlignment.Right);
         Hint(Listening ? "Changes apply the next time you tap Listen." :
@@ -338,25 +338,6 @@ internal sealed partial class MainWindow
 
     void DisplaySettings()
     {
-        Hint("Appearance", true);
-        var modes = Row(64);
-        modes.At(Round(Pad, 32), 0, 0, 696, 64);
-        string[] labels = ["System", "Light", "Dark"];
-        string[] icons = ["\uE7F8", "\uE706", "\uE708"];
-        for (int i = 0; i < labels.Length; i++)
-        {
-            string label = labels[i];
-            bool chosen = _prefs.Appearance == label;
-            var button = Btn(label, () =>
-            {
-                _prefs.Appearance = label;
-                Save();
-                _root.RequestedTheme = PreferredTheme;
-                Settings(4);
-            }, icons[i], 20, chosen ? Ink : Pad, chosen ? Bg : Muted);
-            button.Named(label + " mode" + (chosen ? ", selected" : ""));
-            modes.At(button, 5 + 229 * i, 5, 228, 54);
-        }
         Hint("Companion display", true);
         Hint("Choose a display to fill its screen. HQ remembers your selection.");
         int n = 1;

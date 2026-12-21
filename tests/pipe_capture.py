@@ -16,6 +16,7 @@ class FileCapture:
     def __init__(self, target, controller, emit, model):
         self.control = controller
         Path("session.pid").write_text(str(os.getpid()), encoding="ascii")
+        Path("session.model").write_text(model, encoding="ascii")
 
     def run(self, pipeline):
         with wave.open("speech.wav", "rb") as sample:

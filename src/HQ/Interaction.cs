@@ -164,7 +164,7 @@ internal sealed partial class MainWindow
         bool narrow = width < 478;
         double inset = Listening ? 34 : 22, y = Listening ? 29 : 16;
         double mark = narrow ? 44 : 56;
-        c.At(new SunnoMark(), inset - 4, y + (62 - mark) / 2, mark, mark);
+        c.At(SunnoMark(), inset - 4, y + (62 - mark) / 2, mark, mark);
         double start = inset + mark + 7;
         c.Label("Live Captions", start, y - 2, 213, 37, narrow ? 24 : 28, Ink, true);
         var credit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };

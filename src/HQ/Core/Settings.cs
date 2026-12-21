@@ -25,7 +25,6 @@ public sealed class Preferences
     public bool ModelApproved { get; set; }
     public string Model { get; set; } = "base";
     public HashSet<string> ApprovedModels { get; set; } = [];
-    public string Appearance { get; set; } = "System";
 
     public bool CanUseModel(string id) => ApprovedModels.Contains(id) || (id == "base" && ModelApproved);
 
@@ -43,7 +42,6 @@ public sealed class Preferences
                 || p.Pins is null || p.VlcPort is < 1 or > 65535) return new();
             p.ApprovedModels ??= [];
             p.Model = SpeechModels.Find(p.Model).Id;
-            if (p.Appearance is not ("System" or "Light" or "Dark")) p.Appearance = "System";
             return p;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }

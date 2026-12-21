@@ -78,7 +78,6 @@ internal sealed partial class MainWindow : Window
         }
         _screen = new Viewbox { Stretch = Stretch.Uniform, Child = _stage };
         _root = new Grid { Children = { _screen } };
-        _root.RequestedTheme = PreferredTheme;
         _stage.At(_toast, 440, 605, 1040, 80); _toast.Show(false); Canvas.SetZIndex(_toast, 100);
         Content = _root;
         _root.KeyDown += OnKey;
@@ -145,12 +144,6 @@ internal sealed partial class MainWindow : Window
         else return;
         e.Handled = true;
     }
-    ElementTheme PreferredTheme => _prefs.Appearance switch
-    {
-        "Light" => ElementTheme.Light,
-        "Dark" => ElementTheme.Dark,
-        _ => ElementTheme.Default
-    };
     void Theme()
     {
         Dark = _root.ActualTheme == ElementTheme.Dark;

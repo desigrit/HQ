@@ -81,10 +81,10 @@ internal sealed partial class MainWindow
             if (!_days) throw new Exception("Forecast row");
             _palette = "groups/1"; LightsTile(); await Capture("palette");
             for (int i = 1; i < 5; i++) { Settings(i); await Task.Delay(100); }
-            await Press((Canvas)_options!.Children[1], "Dark mode");
-            if (_prefs.Appearance != "Dark" || !Dark) throw new Exception("Appearance preference");
-            await Capture("display");
             HideSettings();
+            _root.RequestedTheme = ElementTheme.Dark;
+            await Task.Delay(160);
+            if (!Dark) throw new Exception("System theme change");
             _palette = null; _days = false; _prefs.Tiles[5].Preset(1); Relayout(false);
             await Capture("dark");
             await Press(_panels[0], "Listen");

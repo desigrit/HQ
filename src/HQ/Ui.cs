@@ -35,6 +35,28 @@ internal static class Ui
     public static string SunnoOn => Dark ? "10251F" : "FFFFFF";
     public static string EdgeColor => Dark ? "383B40" : "E0E3E6";
 
+    // Sunno's 48-unit speech bubble, adapted from app/SunnoMark.xaml. See engine/LICENSE.Sunno.txt.
+    public static Viewbox SunnoMark()
+    {
+        var face = new Canvas { Width = 48, Height = 48 };
+        var bubble = new PathFigure { StartPoint = new(13, 4), IsClosed = true, IsFilled = true };
+        void To(double x, double y) => bubble.Segments.Add(new LineSegment { Point = new(x, y) });
+        void Arc(double x, double y) => bubble.Segments.Add(new ArcSegment
+        {
+            Size = new(9, 9), Point = new(x, y), SweepDirection = SweepDirection.Clockwise
+        });
+        To(35, 4); Arc(44, 13); To(44, 29); Arc(35, 38);
+        To(23.5, 38); To(16.3, 45.8); To(15, 38); To(13, 38);
+        Arc(4, 29); To(4, 13); Arc(13, 4);
+        face.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = new PathGeometry { Figures = { bubble } }, Fill = Brush(Sunno), Opacity = .26
+        });
+        for (int i = 0; i < 3; i++)
+            face.At(Round(Sunno, 1.8), 11, 11.2 + i * 8.4, i == 2 ? 16 : 26.4, 3.6);
+        return new Viewbox { Child = face, IsHitTestVisible = false };
+    }
+
     public static SolidColorBrush Brush(string hex)
     {
         uint n = Convert.ToUInt32(hex, 16);

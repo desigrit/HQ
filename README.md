@@ -23,9 +23,7 @@ Microphone uses your Windows input, PC audio follows playback and Both uses the 
 
 **Stop** ends capture, clears text immediately and restores the dashboard. Nothing is recorded. The speech model stays loaded for five idle minutes so a quick restart skips loading. If capture is unavailable, check Windows audio devices and microphone access for desktop apps.
 
-### Appearance
-
-Use **Settings > Display > Appearance** to follow the Windows theme or choose Light or Dark. Live Captions uses Sunno’s teal palette and speech mark in both themes.
+Live Captions follows the Windows theme and uses Sunno’s teal palette and speech mark.
 
 ### Lights
 
