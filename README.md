@@ -58,3 +58,5 @@ dotnet publish src/HQ/HQ.csproj -r win-x64 -c Release -o artifacts/win-x64
 ```
 
 For ARM64 use `win-arm64` and `-Architecture arm64`. The Windows workflow also launches the x64 dashboard on an isolated runner, captures its states, verifies a synthesized sentence through the local caption engine and builds the ARM64 package. Main produces the versioned ZIP files used in releases.
+
+On main and manual runs, a separate job feeds synthesized audio into the caption process. It resumes after four idle minutes, checks that recognition continues past the first deadline, waits through five full idle minutes, and verifies that a fresh process reloads the model.

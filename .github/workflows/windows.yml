@@ -6,6 +6,33 @@ on:
 permissions:
   contents: read
 jobs:
+  speech-lifetime:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/cache@v4
+        with:
+          path: .engine
+          key: sunno-1.0.99-x64
+      - name: Synthesize speech for the private pipe
+        shell: powershell
+        run: ./build/voice.ps1
+      - name: Verify a warm restart and a full five-minute idle timeout
+        shell: pwsh
+        run: |
+          dotnet publish tests/HQ.Tests.csproj -c Release -o artifacts/lifetime
+          ./build/engine.ps1 -Destination artifacts/lifetime
+          $backend = "artifacts/lifetime/backend"
+          Copy-Item "$backend/hq_speech.py" "$backend/adapter.py"
+          Copy-Item tests/pipe_capture.py "$backend/hq_speech.py"
+          Copy-Item speech.wav "$backend/speech.wav"
+          dotnet artifacts/lifetime/HQ.Tests.dll --speech-lifetime
+
   test:
     runs-on: windows-latest
     timeout-minutes: 18

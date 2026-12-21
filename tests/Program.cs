@@ -2,6 +2,12 @@ using HQ;
 using System.Text.Json;
 using System.Net;
 
+if (args.Contains("--speech-lifetime"))
+{
+    Lifetime.Verify();
+    return;
+}
+
 int checks = 0;
 void Assert(bool valid, string label)
 {
