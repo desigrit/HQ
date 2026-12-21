@@ -35,55 +35,78 @@ internal sealed partial class MainWindow
         var c = _panels[5]; c.Children.Clear(); Array.Clear(_plots); Array.Clear(_numbers); _rateUnit = null;
         if (!_boxes.TryGetValue(5, out var b)) return;
         int count = _prefs.Meters.Count(x => x);
-        double margin = _compact ? 10 : b.Width < 448 ? 18 : 24, top = _compact ? 3 : 56;
-        if (!_compact) c.Heading(Mark.Performance, "PC performance", b.Width);
-        double w = (b.Width - 2 * margin) / (_compact ? count : 1);
-        double h = (b.Height - top - (_compact ? 3 : 18)) / (_compact ? 1 : count);
+        double margin = _compact ? 0 : b.Width < 448 ? 18 : 24;
+        double top = _compact ? 0 : 56;
+        if (!_compact) c.Heading(Mark.Performance, Layout.Titles[5], b.Width);
+        const int gap = 12;
+        double slot = _compact ? (b.Width - gap * (count - 1)) / (double)count : b.Width - 2 * margin;
+        double h = _compact ? Math.Min(82, b.Height - 6) : (b.Height - top - 18) / count;
         int idx = 0;
         for (int i = 0; i < 3; i++)
         {
             if (!_prefs.Meters[i]) continue;
-            double x = margin + (_compact ? idx * w : 0), y = top + (_compact ? 0 : idx * h);
-            var line = c.At(new Canvas(), x, y, w, h);
-            bool mini = w < 430;
-            double legend = mini ? 148 : _compact ? 184 : 202;
+            double x = _compact ? idx * (slot + gap) : margin;
+            double y = _compact ? (b.Height - h) / 2 : top + idx * h;
+            bool mini = slot < 408;
+            double inset = _compact ? mini ? 12 : 17 : 0;
+            double w = slot - 2 * inset;
+            if (_compact) c.At(Round(Card, 22), x, y, slot, h);
+            var line = c.At(new Canvas(), x + inset, y, w, h);
+            line.Named(i == 0 ? "CPU history" : i == 1 ? "GPU and VRAM history" : "Network history");
+            double legend = mini ? 142 : _compact ? 164 : 180;
             if (idx > 0 && !_compact) line.At(Round(EdgeColor, 0), 0, 0, w, 1);
+            double mark = mini ? 16 : 20;
+            double labelX = mark + (mini ? 6 : 9);
+            void Key(double mid, string color, bool dashed)
+            {
+                if (!dashed) line.At(Round(color, 1.5), 0, mid - 1.5, mark, 3);
+                else for (int k = 0; k < 4; k++)
+                    line.At(Round(color, .8), k * (mark + 2) / 4, mid - 1.5, (mark - 6) / 4, 3);
+            }
             if (i == 0)
             {
-                line.Label("CPU", 0, 0, 54, h, mini ? 18 : 21, Muted, true);
-                _numbers[0] = line.Label("...", 48, 0, legend - 48, h, mini ? 26 : 32, Ink, true, TextAlignment.Right).Tabular();
+                if (_compact)
+                {
+                    double icon = mini ? 21 : 25;
+                    line.At(Art(new MotionArt.SystemMeter { Color_FFFFFF = Brush(Teal).Color }, icon, icon),
+                        0, (h - icon) / 2, icon, icon);
+                    labelX = icon + 7;
+                }
+                else Key(h / 2, Teal, false);
+                line.Label("CPU", labelX, 0, 52, h, mini ? 17 : 20, Teal, true);
+                _numbers[0] = line.Label("...", labelX + 44, 0, legend - labelX - 44, h,
+                    mini ? 21 : _compact ? 25 : 27, Ink, true, TextAlignment.Right).Tabular();
             }
             else if (i == 1)
             {
-                double step = Math.Min(29, h / 2 - 1);
+                double step = Math.Min(28, h / 2 - 2);
                 for (int j = 0; j < 2; j++)
                 {
                     double mid = h / 2 + (j == 0 ? -step : step) / 2;
                     string color = j == 0 ? Purple : MemoryColor;
-                    double mark = mini ? 16 : 25;
-                    if (j == 0) line.At(Round(color, 0), 0, mid - 1.8, mark, 3.6);
-                    else for (int k = 0; k < 4; k++) line.At(Round(color, 0), k * (mark + 2) / 4, mid - 1.8, (mark - 6) / 4, 3.6);
-                    line.Label(j == 0 ? "GPU" : "VRAM", mark + (mini ? 5 : 9), mid - 16, mini ? 59 : 84,
-                        32, mini ? 17 : _compact ? 20 : 21, color, true);
-                    _numbers[1 + j] = line.Label("...", legend - (mini ? 56 : 74), mid - 16, mini ? 56 : 74, 32,
-                        mini ? 19 : 23, Ink, true, TextAlignment.Right).Tabular();
+                    Key(mid, color, j == 1);
+                    line.Label(j == 0 ? "GPU" : "VRAM", labelX, mid - 16, mini ? 58 : 68,
+                        32, mini ? 17 : 20, color, true);
+                    _numbers[1 + j] = line.Label("...", legend - (mini ? 57 : 68), mid - 16, mini ? 57 : 68, 32,
+                        mini ? 18 : 21, Ink, true, TextAlignment.Right).Tabular();
                 }
             }
             else
             {
-                line.Label("Network", 0, h / 2 - 31, legend - 45, 28, mini ? 16 : 18, Muted, true);
-                _rateUnit = line.Label("Mbps", 0, h / 2 - 31, legend, 28, 16, Muted, false, TextAlignment.Right);
+                line.Label("Network", 0, h / 2 - 29, legend - 45, 28, mini ? 16 : 18, Muted, true);
+                _rateUnit = line.Label("Mbps", 0, h / 2 - 29, legend, 28, 16, Muted, false, TextAlignment.Right);
                 for (int j = 0; j < 2; j++)
                 {
-                    double cell = legend / 2, at = j == 0 ? 0 : cell + (mini ? 2 : 12);
+                    double cell = legend / 2, at = j == 0 ? 0 : cell + 3;
                     string color = j == 0 ? Blue : Orange;
-                    double arrow = mini ? 15 : 20;
-                    line.At(Icon(j == 0 ? "\uE74B" : "\uE74A", arrow, color), at, h / 2 - 2, arrow, 33);
-                    _numbers[3 + j] = line.Label("...", at + arrow + 3, h / 2 - 2, cell - arrow, 33, mini ? 17 : 22, color, true).Tabular();
+                    double arrow = mini ? 15 : 17;
+                    line.At(Icon(j == 0 ? "\uE74B" : "\uE74A", arrow, color), at, h / 2 - 2, arrow, 31);
+                    _numbers[3 + j] = line.Label("...", at + arrow + 3, h / 2 - 2, cell - arrow - 3, 31, mini ? 17 : 20, color, true).Tabular();
                 }
             }
-            double chartH = Math.Min(h * .88, 132);
-            _plots[i] = line.At(new Canvas(), legend + 16, (h - chartH) / 2, w - legend - (_compact ? 39 : 16), chartH);
+            double chartH = Math.Min(h * (_compact ? .71 : .8), 132);
+            double chartX = legend + (mini ? 12 : 16);
+            _plots[i] = line.At(new Canvas(), chartX, (h - chartH) / 2, w - chartX, chartH);
             idx++;
         }
         UpdateMeters(false);
@@ -218,7 +241,7 @@ internal sealed partial class MainWindow
             e.Handled = true;
         };
         history.LostFocus += (_, _) => End();
-        _powerPlot.PointerPressed += (_, e) => { _powerPlot.CapturePointer(e.Pointer); Inspect(e.GetCurrentPoint(_powerPlot).Position.X); };
+        _powerPlot.PointerPressed += (_, e) => { _powerPlot.CapturePointer(e.Pointer); Inspect(e.GetCurrentPoint(_powerPlot).Position.X); Bounce(_readingTime); };
         _powerPlot.PointerMoved += (_, e) => { if (_inspecting != null && e.GetCurrentPoint(_powerPlot).IsInContact) Inspect(e.GetCurrentPoint(_powerPlot).Position.X); };
         _powerPlot.PointerReleased += (_, e) => { _powerPlot.ReleasePointerCapture(e.Pointer); End(); };
         _powerPlot.PointerCaptureLost += (_, _) => End();

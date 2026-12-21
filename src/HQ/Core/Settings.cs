@@ -25,6 +25,8 @@ public sealed class Preferences
     public string Display { get; set; } = "";
     public bool FullScreen { get; set; } = true;
     public ThemeMode Theme { get; set; } = ThemeMode.System;
+    public int Brightness { get; set; } = 100;
+    public bool Animations { get; set; } = true;
     public bool ModelApproved { get; set; }
     public string Model { get; set; } = "base";
     public HashSet<string> ApprovedModels { get; set; } = [];
@@ -45,6 +47,7 @@ public sealed class Preferences
                 || p.Pins is null || p.VlcPort is < 1 or > 65535) return new();
             p.ApprovedModels ??= [];
             if (!Enum.IsDefined(p.Theme)) p.Theme = ThemeMode.System;
+            p.Brightness = Math.Clamp(p.Brightness, 10, 100);
             p.Model = SpeechModels.Find(p.Model).Id;
             return p;
         }

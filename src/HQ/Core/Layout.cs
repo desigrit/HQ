@@ -9,7 +9,9 @@ public readonly record struct Box(int X, int Y, int Width, int Height)
 
 public static class Layout
 {
-    public static readonly string[] Titles = ["Live captions", "Favorite lights", "Now playing", "Shelly plug", "Weather", "PC performance"];
+    public static readonly string[] Titles = ["Live captions", "Home", "Now playing", "Shelly plug", "Weather", "System info"];
+    public const int DimmerExpansion = 348;
+    public static string Time(DateTime now) => now.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
     public static int Mask(Tile[] tiles) => Enumerable.Range(0, 6).Sum(i => tiles[i].Enabled ? 1 << i : 0);
     const int Gap = 16, Span = 1884, Base = 345, Top = 84, Height = 620;
     public const int MinHeight = 244;
@@ -81,7 +83,7 @@ public static class Layout
         Dictionary<int, Box> rects = [];
         bool strip = live && (mask & 32) != 0;
         int y = strip ? new[] { 86, 104, 126 }[t[5].Size] : Top, height = Top + Height - y;
-        if (strip) rects[5] = new(184, 4, 1414, y - 8);
+        if (strip) rects[5] = new(214, 4, 1408, y - 8);
         bool ordered = HasOrder(t);
         int[] ids = Order(t).Where(i => (!strip || i != 5) && (mask & 1 << i) != 0).ToArray();
         bool Fixed(int i) => !live && t[i].SetW == mask && t[i].W > 0;

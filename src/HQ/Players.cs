@@ -121,7 +121,7 @@ internal sealed partial class MainWindow
         {
             _days = !_days;
             WeatherTile();
-            if (Motion && c.Children.Last() is Button updated) Animate(updated, "Opacity", .52, 1, 210);
+            if (c.Children.Last() is Button updated) Arrive(updated, _days ? 12 : -12);
         }, bg: Clear), 16, y, w - 32, bottom);
         strip.CornerRadius = new(18); strip.Content = forecast;
         AutomationProperties.SetHelpText(strip, "Forecast by Open-Meteo");
@@ -319,7 +319,7 @@ internal sealed partial class MainWindow
         if (t.Seek)
         {
             double SeekAt(PointerRoutedEventArgs e) => Math.Clamp(e.GetCurrentPoint(line).Position.X / width, 0, 1) * t.Length;
-            line.PointerPressed += (_, e) => { _seeking = true; line.CapturePointer(e.Pointer); MediaPosition(SeekAt(e)); };
+            line.PointerPressed += (_, e) => { _seeking = true; line.CapturePointer(e.Pointer); MediaPosition(SeekAt(e)); Bounce(_thumb, .18f); };
             line.PointerMoved += (_, e) => { if (_seeking) MediaPosition(SeekAt(e)); };
             line.PointerReleased += (_, e) =>
             {

@@ -8,14 +8,18 @@ HQ is a Windows companion dashboard for a 1920 × 720 touchscreen. Control the r
 2. Extract the **entire ZIP** to a short path such as `C:\HQ`. Keep `HQ.exe`, its libraries and the `backend` folder together.
 3. Run **HQ.exe**. HQ looks for the 1920 × 720 screen. Choose another screen under **Settings > Display**. F11 switches between full screen and a window. Escape closes the current panel.
 4. In **Settings > Tiles**, turn on the cards you need. When captions are off, tap the pencil beside Settings. Drag a card onto another to swap them, or tap the two cards in turn. With a keyboard, use Tab and Enter to select each card.
-5. Drag a side handle to change width or a vertical handle to change height. A taller card takes space only from the cards directly above or below it. Tap **Save** to keep the order and sizes, or **Cancel** to abandon the whole edit. Escape clears a selection before it cancels the edit.
+5. Drag a side handle to change width or a vertical handle to change height. A taller card takes space only from the cards directly above or below it. Tap **Save** in place of the pencil to keep the order and sizes. Press Escape or tap the empty space outside a card to cancel the edit.
 6. In **Settings > Tiles**, resized cards show **Manual** and their dimensions. Choose S, M or L to clear that card's manual size. **Undo** restores it until you close Settings. Your order survives size changes, listening and hiding cards.
 
 The portable build targets Windows 10 version 2004 or newer and Windows 11. It includes .NET, the Windows App SDK and the local caption runtime.
 
 ## Everyday use
 
-### Theme
+### Brightness, theme and motion
+
+Tap the sun in the top bar and slide to adjust HQ from 10% to 100% brightness. Tap the sun again, tap outside the slider or press Escape to close it. HQ remembers its own level. Your monitor and room lights stay unchanged.
+
+**Settings > Display > Animations** controls the Lottie icons, tap feedback and transitions independently of Windows. The clock uses a 12-hour format with the date centered below it.
 
 In **Settings > Display**, choose **Light** or **Dark** to give HQ its own theme. Choose **System** to follow the Windows app theme. The dashboard and Settings update immediately, and HQ remembers your choice the next time you open it. System is the default.
 
@@ -35,11 +39,11 @@ Microphone uses your Windows input, PC audio follows playback and Both uses the 
 
 HQ runs on the companion display with an icon in the Windows notification area. Click the icon to bring the dashboard forward, or right-click it for **Show HQ**, **Settings** and **Exit HQ**. Closing HQ stops capture and releases the speech process.
 
-### Lights
+### Home
 
 Open **Settings > Lights**, enter the Bridge’s local IPv4 address, press its physical link button and tap **Pair**. Pin the lights, rooms and zones you want. Only devices your Hue Bridge exposes appear. Google Home can keep using the same Bridge.
 
-Tap a switch for power. Swipe anywhere across a dimmable favorite for brightness. Tap the palette beside the percentage for supported colors and room or zone scenes. The app pins the local HTTPS certificate at pairing. Pair again after a Bridge certificate change.
+Tap the light name, switch or background to turn a favorite on or off. Swipe anywhere across a dimmable favorite for brightness. Tap the palette beside the percentage or the current scene name for colors and scenes. The app pins the local HTTPS certificate at pairing. Pair again after a Bridge certificate change.
 
 ### Shelly power
 
@@ -52,17 +56,19 @@ Start media in Spotify, a browser, Media Player or another player that publishes
 - For VLC without a Windows session, enable VLC’s Web interface with a password on localhost. Match the port and password in **Settings > Devices**. HQ contacts only `127.0.0.1` for this fallback. Keep the interface restricted to your PC.
 - The modern Windows Media Player uses Windows media sessions. Legacy `wmplayer.exe` needs an SMTC provider such as [WmpSmtcBridge](https://github.com/jayfunc/WmpSmtcBridge).
 
-### Weather and performance
+### Weather and System info
 
 In **Settings > Weather**, search for a city or postal code and select the correct location and units. Tap anywhere in the lower forecast row to toggle the next four hours and the next four days. Weather and location data come from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). HQ rounds temperatures and groups forecasts into four slots.
 
-Performance shows CPU utilization, the busiest GPU engine, dedicated video memory and network transfer rates. The solid GPU trace and dashed VRAM trace use the same percentage scale. The meters move to the top during captions. Choose visible meters under **Settings > Tiles**. Unavailable counters show N/A.
+System info shows CPU utilization, the busiest GPU engine, dedicated video memory and network transfer rates. The solid GPU trace and dashed VRAM trace use the same percentage scale. Each meter stays beside its graph when the group moves to the top during captions. Choose visible meters under **Settings > Tiles**. Unavailable counters show N/A.
 
 ## Data and connections
 
 Settings live in `%LOCALAPPDATA%\HQ\settings.json`. Device passwords and the Hue key use Windows data protection for the current account. Location queries go to Open-Meteo. The model is downloaded on demand. Audio and captions stay on the PC. The dashboard communicates with its speech process over private pipes.
 
 ## Development
+
+The build restores the local LottieGen tool and compiles the animations in `src/HQ/Motion` into native WinUI visuals under `obj`. Edit the JSON sources to change these animations.
 
 Use a Windows machine with the .NET 9 SDK, a Windows 10 or 11 SDK, and PowerShell 7. The application targets .NET 8. The runtime script verifies a pinned [Sunno release](https://github.com/desigrit/sunno/releases/tag/v1.0.99.0) and extracts only its backend. The source, licence and bundled dependencies are listed in [the licence](engine/LICENSE.Sunno.txt) and [notices](engine/NOTICE.Sunno.md). In the portable package, both files are in the backend directory.
 

@@ -37,7 +37,9 @@ internal sealed partial class MainWindow
     void Settings(int page)
     {
         if (_draft != null || _deviceGuard?.Invoke(() => Settings(page)) == true) return;
+        if (_dimming) SetDimmer(false);
         _deviceGuard = null;
+        bool switched = page != _page;
         _page = page;
         bool open = _settings == null;
         if (open)
@@ -103,6 +105,7 @@ internal sealed partial class MainWindow
             var tx = new TranslateTransform(); panel.RenderTransform = tx; Animate(tx, "X", -160, 0);
             Animate(panel, "Opacity", 0, 1, 210);
         }
+        else if (switched) Arrive(_options);
     }
 
     Canvas Row(double height = 62)
@@ -217,7 +220,7 @@ internal sealed partial class MainWindow
         _options!.Children.Add(message);
         if (_prefs.HueKey.Length == 0) return;
         var pins = Hint($"Favorites   ·   {_prefs.Pins.Count} pinned", true);
-        Hint("Swipe a favorite to dim or brighten it. Tap its palette for scenes and colors.");
+        Hint("Tap a light to switch it on or off. Swipe to dim or brighten it. Tap the palette for scenes and colors.");
         if (_home.Lights.Length == 0) Hint("Waiting for the Bridge to report lights and rooms.");
         foreach (var lamp in _home.Lights)
         {
@@ -434,6 +437,14 @@ internal sealed partial class MainWindow
             themes.At(button, 5 + 229 * i, 5, 227, 60);
         }
 
+        var motion = Row(64);
+        motion.Label("Animations", 3, 0, 210, 64, 23, Ink, true);
+        motion.Label("Button feedback and transitions", 194, 0, 414, 64, 19, Muted);
+        motion.At(Switch("Animations", _prefs.Animations, () =>
+        {
+            Ui.Animations = _prefs.Animations = !_prefs.Animations;
+            Save(); Relayout(false); Settings(4);
+        }), 621, 0, 74, 64);
         Hint("Companion display", true);
         Hint("Choose a display to fill its screen. HQ remembers your selection.");
         int n = 1;

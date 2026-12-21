@@ -12,11 +12,11 @@ public sealed class CaptionBuffer
     public string? Device { get; private set; }
     readonly SortedDictionary<int, string> _lines = [];
     readonly HashSet<int> _final = [];
-    public string[] Lines => _lines.Values.ToArray();
+    public string[] Lines => _lines.Values.Where(line => line.Length != 0).ToArray();
     public int Start()
     {
         // A source change restarts the engine's line IDs while the same conversation continues.
-        var recent = Live ? _lines.Values.TakeLast(4).ToArray() : [];
+        var recent = Live ? Lines.TakeLast(4).ToArray() : [];
         _lines.Clear(); _final.Clear();
         for (int i = 0; i < recent.Length; i++) _lines[i - recent.Length] = recent[i];
         Live = true; Expiry = null; Device = null; Status = "Preparing captions";

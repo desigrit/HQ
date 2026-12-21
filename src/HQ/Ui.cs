@@ -16,7 +16,7 @@ using Microsoft.UI.Text;
 
 namespace HQ;
 
-internal static class Ui
+internal static partial class Ui
 {
     public const string Accent = "FFC93C", Black = "26231E", White = "F8F9FA", Clear = "00000000";
     public static bool Dark;
@@ -150,7 +150,7 @@ internal static class Ui
         };
         button.Named(name);
         Restyle(button, bg ?? Pad, color ?? Ink);
-        button.Click += (_, _) => action();
+        button.Click += (_, _) => { Activated?.Invoke(button); action(); };
         return button;
     }
     public static void Restyle(Button b, string background, string text)

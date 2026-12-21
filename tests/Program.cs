@@ -40,6 +40,36 @@ for (int mask = 0; mask < 64; mask++)
         }
     }
 var prefs = new Preferences();
+Assert(Layout.Time(new DateTime(2026, 12, 21, 3, 3, 0)) == "3:03 AM" &&
+    Layout.Time(new DateTime(2026, 12, 21, 15, 3, 0)) == "3:03 PM" &&
+    Layout.Time(new DateTime(2026, 12, 21, 12, 0, 0)) == "12:00 PM" &&
+    Layout.Time(new DateTime(2026, 12, 21, 0, 0, 0)) == "12:00 AM", "12-hour time");
+Assert(JsonSerializer.Deserialize<Preferences>("{}") is { Brightness: 100, Animations: true }, "existing users start at full brightness");
+Assert(JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(new Preferences { Brightness = 17, Animations = false })) is
+    { Brightness: 17, Animations: false }, "brightness and animation preferences round trip");
+for (int w = 345; w <= 1884; w++)
+{
+    int columns = HomeLayout.Columns(w);
+    for (int count = 1; count <= columns; count++)
+    {
+        double width = HomeLayout.ButtonWidth(w, 8, count);
+        Assert(width >= 260 && Math.Abs(width * count + (count - 1) * HomeLayout.Gap + 36 - w) < .001,
+            "light buttons span the row without clipping at every dashboard width");
+    }
+}
+Assert(HomeLayout.ButtonWidth(351, 2, 1) == 315 && HomeLayout.ButtonWidth(351, 1, 1) == 315 &&
+       HomeLayout.ButtonWidth(618, 1, 1) == 286, "single and multi-column favorites");
+foreach (int x in new[] { 4, 50, 89, 161, 236, 281, 311 })
+{
+    Assert(HomeLayout.Tap(x, 25, 315, 109, true, 65, false) == LampAction.Toggle, "tap name or row to toggle");
+    Assert(HomeLayout.Tap(x, 72, 315, 109, false, 0, false) == LampAction.Toggle, "no palette dead area");
+    Assert(HomeLayout.Tap(x, 72, 315, 109, true, 65, true) == LampAction.None, "swipe never toggles or opens palette");
+}
+Assert(HomeLayout.Tap(89, 70, 315, 109, true, 0, false) == LampAction.Palette &&
+    HomeLayout.Tap(131, 70, 315, 109, true, 42, false) == LampAction.Palette &&
+    HomeLayout.Tap(165, 70, 315, 109, true, 42, false) == LampAction.Toggle &&
+    HomeLayout.Tap(250, 70, 315, 109, true, 250, false) == LampAction.Toggle,
+    "palette and scene targets leave the rest of each light tappable");
 Assert(JsonSerializer.Deserialize<Preferences>("{}")!.Theme == ThemeMode.System, "existing settings follow Windows");
 foreach (var mode in Enum.GetValues<ThemeMode>())
     Assert(JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(new Preferences { Theme = mode }))!.Theme == mode,
@@ -196,6 +226,8 @@ Assert(c.Apply(session, "device", 0, "cpu") && c.Device == "cpu", "CPU fallback 
 c.Apply(session, "partial", 0, "Start");
 c.Apply(session, "final", 0, "Started");
 Assert(!c.Apply(session, "partial", 0, "late") && c.Lines.Single() == "Started", "replace interim words");
+c.Apply(session, "partial", 1, "  ");
+Assert(c.Lines.Single() == "Started", "empty interim text cannot displace the current caption");
 int nextSession = c.Start();
 Assert(!c.Apply(session, "partial", 0, "late") && c.Apply(nextSession, "final", 0, "Next") &&
     c.Lines.SequenceEqual(new[] { "Started", "Next" }), "switching sources preserves visible lines and ignores stale audio");

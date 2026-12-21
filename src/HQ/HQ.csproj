@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -28,4 +28,14 @@
     <None Include="../../engine/hq_gpu.py" Link="backend/hq_gpu.py" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="HQ.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <MotionAsset Include="Motion/*.json"/>
+    <Compile Include="@(MotionAsset->'$(IntermediateOutputPath)Motion/%(Filename).cs')"/>
+  </ItemGroup>
+  <Target Name="GenerateMotionArt" BeforeTargets="BeforeBuild;CoreCompile"
+          Inputs="@(MotionAsset);.config/dotnet-tools.json;$(MSBuildProjectFullPath)"
+          Outputs="@(MotionAsset->'$(IntermediateOutputPath)Motion/%(Filename).cs')">
+    <Exec Command="dotnet tool restore" />
+    <Exec Command="dotnet tool run LottieGen -- -InputFile &quot;Motion/*.json&quot; -OutputFolder &quot;$(IntermediateOutputPath).&quot; -Namespace HQ.MotionArt -Language cs -WinUIVersion 3.0 -GenerateColorBindings -TestMode" />
+  </Target>
 </Project>
