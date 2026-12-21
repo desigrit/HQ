@@ -15,6 +15,44 @@ public static class Layout
     public const int MinHeight = 244;
     static int Limit(double x, int min, int max) => Math.Clamp((int)Math.Round(x), min, max);
 
+    // Keep tile IDs stable for services, visibility masks and per-card settings.
+    static bool HasOrder(Tile[] tiles) => tiles.All(t => t.Position is >= 0 and < 6)
+        && tiles.Select(t => t.Position).Distinct().Count() == 6;
+
+    public static int[] Order(Tile[] tiles)
+    {
+        var ids = Enumerable.Range(0, 6);
+        return (HasOrder(tiles) ? ids.OrderBy(i => tiles[i].Position) : ids).ToArray();
+    }
+
+    public static bool Swap(Tile[] tiles, int source, int target)
+    {
+        if (source == target || (uint)source >= 6 || (uint)target >= 6 ||
+            !tiles[source].Enabled || !tiles[target].Enabled) return false;
+        if (!HasOrder(tiles))
+        {
+            // A four- or five-card layout may already have been balanced into
+            // a different order. Start from what the user sees, leaving holes
+            // for hidden cards so bringing them back preserves their places.
+            var boxes = Arrange(tiles);
+            var visible = boxes.OrderBy(p => p.Value.Y != Top).ThenBy(p => p.Value.X)
+                .Select(p => p.Key).ToArray();
+            int next = 0;
+            for (int slot = 0; slot < tiles.Length; slot++)
+                tiles[tiles[slot].Enabled ? visible[next++] : slot].Position = slot;
+        }
+        (tiles[source].Position, tiles[target].Position) = (tiles[target].Position, tiles[source].Position);
+        return true;
+    }
+
+    public static int DropTarget(Dictionary<int, Box> boxes, int source, double x, double y)
+    {
+        foreach (var (id, b) in boxes)
+            if (source != id && x >= b.X && x < b.X + b.Width && y >= b.Y && y < b.Y + b.Height)
+                return id;
+        return -1;
+    }
+
     public static Dictionary<int, Box> Arrange(Tile[] tiles, bool listening = false)
     {
         int mask = Mask(tiles);
@@ -44,7 +82,8 @@ public static class Layout
         bool strip = live && (mask & 32) != 0;
         int y = strip ? new[] { 86, 104, 126 }[t[5].Size] : Top, height = Top + Height - y;
         if (strip) rects[5] = new(184, 4, 1414, y - 8);
-        int[] ids = Enumerable.Range(0, strip ? 5 : 6).Where(i => (mask & 1 << i) != 0).ToArray();
+        bool ordered = HasOrder(t);
+        int[] ids = Order(t).Where(i => (!strip || i != 5) && (mask & 1 << i) != 0).ToArray();
         bool Fixed(int i) => !live && t[i].SetW == mask && t[i].W > 0;
         bool Sized(int i) => !live && t[i].SetH == mask && t[i].H > 0;
         int SingleHeight(int i) => Sized(i) ? Math.Clamp(t[i].H, MinHeight, Height) : height;
@@ -112,6 +151,7 @@ public static class Layout
         // Prefer reading order when several arrangements give the same area ratios.
         (int[] Order, double Loss) Split(int[] r, int room)
         {
+            if (ordered) return (r, 0);
             int[][] orders = [r, [r[0], r[2], r[1], r[3]], [r[0], r[3], r[1], r[2]]];
             var best = r; double loss = double.PositiveInfinity;
             foreach (var seq in orders)
@@ -129,7 +169,7 @@ public static class Layout
         }
         if (live)
         {
-            var other = ids[1..];
+            var other = ids.Where(i => i != 0).ToArray();
             rects[0] = new(18, y, other.Length == 0 ? Span : 1150, height);
             if (other.Length == 2)
             {
@@ -141,7 +181,8 @@ public static class Layout
         else if (ids.Length == 5)
         {
             int side = 0, wide = 0; int[] rest = []; double loss = double.PositiveInfinity;
-            foreach (int i in new int[] { 0, 2, 1, 3, 4, 5 }.Where(ids.Contains))
+            var candidates = ordered ? ids.Take(1) : new int[] { 0, 2, 1, 3, 4, 5 }.Where(ids.Contains);
+            foreach (int i in candidates)
             {
                 var r = ids.Where(j => i != j).ToArray();
                 double target = (Span - 2 * Gap) * 604 * Weight(i) / (620 * r.Sum(Weight) + 604 * Weight(i));

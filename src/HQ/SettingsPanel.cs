@@ -14,12 +14,17 @@ internal sealed partial class MainWindow
     bool _readingCatalog, _catalogFailed;
     string? _shownDevice;
     TextBlock? _previewLabel;
+    Button? _previewStop;
+    Func<Action, bool>? _deviceGuard;
+    readonly Dictionary<int, Tile> _manualSizes = [];
 
     void HideSettings()
     {
-        if (_settings == null) return;
+        if (_settings == null || _deviceGuard?.Invoke(HideSettings) == true) return;
+        _deviceGuard = null; _manualSizes.Clear();
         _stage.Children.Remove(_settings); _settings = null; _options = null;
         if (_shade != null) _stage.Children.Remove(_shade);
+        _shade = null; _previewLabel = null; _previewStop = null; PlaceNotice();
         _board.IsHitTestVisible = true; _board.RenderTransform = null; _searchId++;
         if (Motion)
         {
@@ -31,7 +36,8 @@ internal sealed partial class MainWindow
     }
     void Settings(int page)
     {
-        if (_draft != null) return;
+        if (_draft != null || _deviceGuard?.Invoke(() => Settings(page)) == true) return;
+        _deviceGuard = null;
         _page = page;
         bool open = _settings == null;
         if (open)
@@ -45,21 +51,41 @@ internal sealed partial class MainWindow
                 Animate(transform, "TranslateX", 0, 810); Animate(transform, "TranslateY", 0, 164);
             }
             var overlay = new Canvas { Background = Brush(Clear) }; _shade = overlay;
-            overlay.Tapped += (_, _) => HideSettings();
+            overlay.Tapped += (_, e) =>
+            {
+                if (_stopButton is { } stop && Listening)
+                {
+                    var p = e.GetPosition(stop);
+                    if (p.X >= 0 && p.X < stop.ActualWidth && p.Y >= 0 && p.Y < stop.ActualHeight)
+                    {
+                        e.Handled = true; StopListening(); return;
+                    }
+                }
+                HideSettings();
+            };
             _stage.At(overlay, 786, 0, 1134, 720);
             _previewLabel = overlay.Label("Live preview", 27, 84, 1000, 52, 25, Muted, true);
         }
         else _stage.Children.Remove(_settings!);
         _searchId++;
         if (_previewLabel != null) _previewLabel.Foreground = Brush(Muted);
+        if (_shade is Canvas preview)
+        {
+            if (_previewStop != null) preview.Children.Remove(_previewStop);
+            _previewStop = preview.At(Btn("Stop captions", StopListening, size: 22, bg: Accent, color: Black), 898, 80, 204, 60);
+            _previewStop.Show(Listening);
+        }
         var panel = new Canvas { Background = Brush(Card) };
         _settings = _stage.At(panel, 0, 0, 780, 720);
+        PlaceNotice();
         panel.Label("Settings", 30, 13, 360, 65, 38, Ink, true);
         panel.At(Btn("Done", HideSettings, size: 23, bg: Ink, color: Bg), 615, 18, 132, 55);
         for (int i = 0; i < Pages.Length; i++)
         {
             int index = i;
-            panel.At(Btn(Pages[i], () => Settings(index), size: 20, bg: page == i ? Pad : Clear, color: page == i ? Ink : Muted), 21 + 123 * i, 90, 121, 53);
+            var tab = panel.At(Btn(Pages[i], () => { if (index != _page) Settings(index); },
+                size: 20, bg: page == i ? Ink : Clear, color: page == i ? Bg : Muted), 21 + 123 * i, 90, 121, 53);
+            AutomationProperties.SetItemStatus(tab, page == i ? "Selected" : "");
         }
         _options = new StackPanel { Spacing = 10, Padding = new(0, 4, 0, 24) };
         panel.At(Scroll(_options), 30, 156, 735, 564);
@@ -92,7 +118,8 @@ internal sealed partial class MainWindow
     }
     void TileSettings()
     {
-        for (int id = 0; id < 6; id++)
+        var normal = Layout.Arrange(_prefs.Tiles);
+        foreach (int id in Layout.Order(_prefs.Tiles))
         {
             int i = id;
             var t = _prefs.Tiles[i]; var row = Row(64);
@@ -110,15 +137,34 @@ internal sealed partial class MainWindow
                 Relayout(); Save(); Settings(0);
             }
             row.At(Switch("Show " + Layout.Titles[i], t.Enabled, Toggle), 0, 0, 74, 64);
-            row.Label(Layout.Titles[i], 94, 0, 235, t.Manual ? 38 : 64, 25, t.Enabled ? Ink : Muted, true);
-            if (t.Manual) row.Label("Manual", 95, 35, 184, 28, 18, Teal, true);
+            row.Label(Layout.Titles[i], 94, 0, 211, t.Manual ? 38 : 64, 24, t.Enabled ? Ink : Muted, true);
+            if (t.Manual)
+            {
+                string details = normal.TryGetValue(i, out var b) ? $"Manual  ·  {b.Width} × {b.Height}" : "Manual";
+                row.Label(details, 95, 35, 277, 28, 18, Teal, true).Tabular();
+            }
+            else if (_manualSizes.TryGetValue(i, out var old))
+            {
+                var undo = row.At(Btn("Undo", () =>
+                {
+                    _prefs.Tiles[i] = old with { Enabled = t.Enabled, Position = t.Position };
+                    _manualSizes.Remove(i); Relayout(); Save(); Settings(0);
+                }, size: 18, bg: Clear, color: Teal), 304, 5, 87, 54);
+                undo.Named("Restore " + Layout.Titles[i] + " manual size");
+            }
             row.At(Round(Pad, 33), 403, 2, 301, 60);
             for (int j = 0; j < 3; j++)
             {
                 int n = j; bool selected = !t.Manual && t.Size == n;
-                var preset = Btn(new[] { "S", "M", "L" }[j], () => { t.Preset(n); Relayout(); Save(); Settings(0); },
+                var preset = Btn(new[] { "S", "M", "L" }[j], () =>
+                {
+                    if (selected) return;
+                    if (t.Manual) _manualSizes[i] = t with { };
+                    t.Preset(n); Relayout(); Save(); Settings(0);
+                },
                     size: 22, bg: selected ? Ink : Pad, color: selected ? Bg : Ink);
                 preset.Named(Layout.Titles[i] + " " + new[] { "small", "medium", "large" }[j]);
+                AutomationProperties.SetItemStatus(preset, selected ? "Selected" : "");
                 preset.IsEnabled = t.Enabled;
                 row.At(preset, 407 + 98 * j, 6, 96, 52);
             }
@@ -171,6 +217,7 @@ internal sealed partial class MainWindow
         _options!.Children.Add(message);
         if (_prefs.HueKey.Length == 0) return;
         var pins = Hint($"Favorites   ·   {_prefs.Pins.Count} pinned", true);
+        Hint("Swipe a favorite to dim or brighten it. Tap its palette for scenes and colors.");
         if (_home.Lights.Length == 0) Hint("Waiting for the Bridge to report lights and rooms.");
         foreach (var lamp in _home.Lights)
         {
@@ -231,6 +278,7 @@ internal sealed partial class MainWindow
         }
         line.At(Btn("Search", () => _ = Search(), size: 21, bg: Ink, color: Bg), 538, 0, 164, 56);
         query.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) _ = Search(); };
+        Hint("Tap the forecast row to switch between four hours and four days.");
         Hint("Forecast and geocoding by Open-Meteo.");
         Row().At(Btn("Weather data and licence", async () => await Launcher.LaunchUriAsync(new Uri("https://open-meteo.com/en/licence")), "\uE8A7", 18, Clear, Teal), 0, 0, 300, 50);
     }
@@ -248,22 +296,34 @@ internal sealed partial class MainWindow
         var user = line.At(Field("Username", _prefs.PlugUser), 425, 0, 276, 56);
         var auth = Row();
         var password = auth.At(Password("Plug password", _prefs.PlugPassword), 0, 0, 411, 56);
+        var result = Hint("Drag across the power graph to inspect the last hour.");
+        var savedPlug = (ip.Text, user.Text, password.Password);
+        Action? leave = null;
+        var warning = _settings!.Label("Unsaved edits", 222, 18, 199, 55, 20, Ink, true, TextAlignment.Right);
+        var discard = _settings!.At(Btn("Discard", () =>
+        {
+            _deviceGuard = null; leave?.Invoke();
+        }, size: 20, bg: Pad), 439, 18, 154, 55);
+        void Warning(bool visible) { warning.Show(visible); discard.Show(visible); }
+        Warning(false);
         Button? connect = null;
         async Task Pair()
         {
             connect!.IsEnabled = false;
+            result.Text = "Checking the plug…";
             try
             {
                 string host = Lan.Host(ip.Text), name = user.Text.Trim(), secret = password.Password;
                 using var test = new Shelly(host, name, secret);
                 double reading = await test.Watts(Lifetime);
-                if (_closed) return;
+                if (_closed || connect.Parent != auth || _page != 3 || _settings == null || auth.Parent != _options) return;
                 if (_prefs.Plug != host) { _history = new(); _lastGood = default; }
                 _prefs.Plug = host; _prefs.PlugUser = name; _prefs.PlugPassword = Preferences.Protect(secret);
                 ConnectShelly(); Save(); PowerTile();
-                Notice($"Plug connected   ·   {reading:0.#} W");
+                savedPlug = (host, name, secret); Warning(false);
+                result.Text = $"Plug connected   ·   {reading:0.#} W";
             }
-            catch (Exception e) { Notice(e is ArgumentException ? e.Message : "Could not read watts. Check the address, password and plug model."); }
+            catch (Exception e) { result.Text = e is ArgumentException ? e.Message : "Could not read watts. Check the address, password and plug model."; }
             finally { connect.IsEnabled = true; }
         }
         connect = auth.At(Btn("Test and save", () => _ = Pair(), size: 21, bg: Ink, color: Bg), 425, 0, 276, 56);
@@ -272,13 +332,21 @@ internal sealed partial class MainWindow
         var v = Row();
         var port = v.At(Field("Port", _prefs.VlcPort.ToString()), 0, 0, 121, 56);
         var pass = v.At(Password("VLC password", _prefs.VlcPassword), 134, 0, 373, 56);
+        var vlc = Hint("Clear the password and save to disable local VLC controls.");
+        var savedVlc = (port.Text, pass.Password);
+        _deviceGuard = next =>
+        {
+            if (savedPlug == (ip.Text.Trim(), user.Text.Trim(), password.Password) && savedVlc == (port.Text, pass.Password)) return false;
+            leave = next; Warning(true); return true;
+        };
         v.At(Btn("Save", () =>
         {
-            if (!int.TryParse(port.Text, out int n) || n is < 1 or > 65535) { Notice("Enter a port between 1 and 65535."); return; }
+            if (!int.TryParse(port.Text, out int n) || n is < 1 or > 65535) { vlc.Text = "Enter a port between 1 and 65535."; return; }
             _prefs.VlcPort = n; _prefs.VlcPassword = Preferences.Protect(pass.Password);
-            _media.ConfigureVlc(n, pass.Password); WakeMedia(); Save(); Notice(pass.Password.Length > 0 ? "VLC settings saved." : "VLC local controls disabled.");
+            _media.ConfigureVlc(n, pass.Password); WakeMedia(); Save();
+            savedVlc = (port.Text, pass.Password); Warning(false);
+            vlc.Text = pass.Password.Length > 0 ? "VLC settings saved." : "VLC local controls disabled.";
         }, size: 21, bg: Ink, color: Bg), 521, 0, 180, 56);
-        Hint("Clear the password and save to disable local VLC controls.");
     }
     async Task ReadCatalog()
     {
@@ -305,6 +373,8 @@ internal sealed partial class MainWindow
         string active = _shownDevice switch { "cuda" => "Running on GPU. ", "cpu" => "Running on CPU. ", _ => "" };
         Hint(Listening ? active + "Changes apply the next time you tap Listen." :
             _readingCatalog ? "Checking downloads and estimating caption delay on this PC." :
+            _modelInfo.FirstOrDefault(m => m.Recommended) is { } best ?
+            $"Recommended for this PC   ·   {SpeechModels.Find(best.Id).Title}   ·   ~{Math.Max(.1, best.Lag / 1000d):0.0} s delay" :
             "Tap Listen to download your choice and start captioning.");
         foreach (var model in SpeechModels.All)
         {

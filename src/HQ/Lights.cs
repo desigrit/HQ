@@ -25,9 +25,9 @@ internal sealed partial class MainWindow
                 !paired ? "Pair Bridge" : "Choose favorites", 1, "\uEA80"); return;
         }
         int columns = Math.Max(1, (int)((w - 26) / 270));
-        double width = Math.Min(298, (w - 36 - (columns - 1) * 10) / columns);
+        double width = Math.Min(286, (w - 36 - (columns - 1) * 10) / columns);
         int rows = h > 450 ? 4 : h >= 274 && columns == 1 && lamps.Length >= 3 ? 3 : 2;
-        double height = Math.Min(115, (h - 74 - (rows - 1) * 10) / rows);
+        double height = Math.Min(109, (h - 74 - (rows - 1) * 10) / rows);
         int per = columns * rows;
         _lampPage = Math.Clamp(_lampPage, 0, (lamps.Length - 1) / per);
         if (lamps.Length > per)
@@ -54,21 +54,22 @@ internal sealed partial class MainWindow
         double railX = w - 75, cy = h / 2;
         var hue = Brush(light.Tint ?? "FFBD61").Color;
         var fade = new LinearGradientBrush { StartPoint = new(0, .3), EndPoint = new(1, .7) };
-        fade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(84, hue.R, hue.G, hue.B), Offset = 0 });
-        fade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(110, hue.R, hue.G, hue.B), Offset = 1 });
+        double luminance = .213 * hue.R + .715 * hue.G + .072 * hue.B;
+        byte alpha = (byte)Math.Clamp(Dark ? 141 - .78 * (luminance - 160) : 80 + .25 * luminance, 66, 106);
+        fade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb((byte)(.8 * alpha), hue.R, hue.G, hue.B), Offset = 0 });
+        fade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(alpha, hue.R, hue.G, hue.B), Offset = 1 });
         var fill = row.At(new Border { Background = fade }, 0, 0, 0, h);
-        var grip = row.At(Round(Ink, 2), 0, h - 10, 18, 3);
-        grip.Opacity = .26;
-        row.Label(light.Name, 18, cy - (compact ? 24 : 29), railX - 26, compact ? 26 : 32, compact ? 19 : 23, Ink, true).Type(620, -40);
+        var grip = row.At(Round(Ink, 2), 0, h - 7, 18, 3);
+        grip.Opacity = .48;
+        row.Label(light.Name, 18, cy - (compact ? 24 : 29), railX - 26, compact ? 26 : 32, compact ? 19 : 23, Ink, true);
         double dy = cy + (compact ? 12 : 16), font = compact ? 15 : 16;
         row.At(Icon("\uE706", 16, Ink), 17, dy - 10, 18, 20);
-        var pct = row.Label("", 39, dy - 14, 47, 28, font, Ink).Type(520, -18);
+        var pct = row.Label("", 39, dy - 14, 47, 28, font, Ink).Tabular();
         bool hasPalette = light.Color || _home.Scenes.Any(s => s.Group == light.Key);
         double paintX = 89;
         var paint = row.At(Icon("\uE790", font, Ink), paintX - 11, dy - 11, 22, 22);
         paint.Show(hasPalette);
         var scene = row.Label(_activeScenes.GetValueOrDefault(light.Key) ?? "", 105, dy - 14, railX - 113, 28, font, Ink);
-        scene.Opacity = .8;
         var rail = row.At(Round(Accent, 18), railX, cy - 18, 60, 36);
         var dot = row.At(new Ellipse(), railX + 28, cy - 14, 28, 28);
         void Paint()
@@ -76,7 +77,7 @@ internal sealed partial class MainWindow
             pct.Text = !on ? "Off" : light.Level.HasValue ? $"{level}%" : "On";
             scene.Show(on && hasPalette);
             fill.Width = on ? w * level / 100d : 0;
-            grip.Show(on && !compact && light.Level.HasValue);
+            grip.Show(on && light.Level.HasValue);
             Canvas.SetLeft(grip, Math.Clamp(fill.Width - 9, 14, w - 32));
             rail.Background = Brush(on ? Accent : Dark ? "646770" : "C4C8CF");
             dot.Fill = Brush(on ? "292B30" : Dark ? "E2E4EC" : "FFFFFF");
@@ -112,6 +113,7 @@ internal sealed partial class MainWindow
         }
         // A single capture surface disambiguates taps on the two glyphs from a swipe starting on either.
         var touch = row.At(new Grid { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 0, 0, w, h);
+        Canvas.SetZIndex(touch, 1);
         uint? pointer = null; double start = 0; int initial = 0; bool drag = false;
         touch.PointerPressed += (_, e) =>
         {
@@ -135,17 +137,19 @@ internal sealed partial class MainWindow
             Slide(e); var end = e.GetCurrentPoint(touch).Position;
             Release(); touch.ReleasePointerCapture(e.Pointer);
             if (!drag && start >= railX - 11) Toggle();
-            else if (!drag && Math.Abs(start - paintX) <= 23 && Math.Abs(end.Y - dy) <= 23) Open();
+            else if (!drag && start >= paintX - 23 && Math.Abs(end.Y - dy) <= 23 &&
+                (start <= paintX + 23 || (on && scene.Text.Length > 0))) Open();
         };
         touch.PointerCanceled += (_, _) => Release();
         touch.PointerCaptureLost += (_, _) => Release();
-        var keyboard = row.At(ActionIcon("Toggle " + light.Name, "\uE7E8", Toggle), railX - 4, h / 2 - 22, 68, 44);
-        keyboard.Opacity = 0; keyboard.IsHitTestVisible = false;
+        var keyboard = row.At(Btn("Toggle " + light.Name, Toggle, bg: Clear, iconOnly: true), railX - 4, h / 2 - 22, 68, 44);
+        keyboard.UseSystemFocusVisuals = true;
+        if (light.Level.HasValue) AutomationProperties.SetHelpText(keyboard, "Left and right change brightness by five percent.");
         keyboard.KeyDown += (_, e) => { if (e.Key is VirtualKey.Left or VirtualKey.Right) { Dim(level + (e.Key == VirtualKey.Left ? -5 : 5)); e.Handled = true; } };
         if (hasPalette)
         {
-            var picker = row.At(ActionIcon(light.Name + " scenes and colors", "\uE790", Open), paintX - 22, dy - 22, 44, 44);
-            picker.Opacity = 0; picker.IsHitTestVisible = false;
+            var picker = row.At(Btn(light.Name + " scenes and colors", Open, bg: Clear, iconOnly: true), paintX - 22, dy - 22, 44, 44);
+            picker.UseSystemFocusVisuals = true;
         }
     }
     void Palette(Canvas c, Light target, double w, double h)
@@ -196,7 +200,7 @@ internal sealed partial class MainWindow
             {
                 var item = _writes.First(); _writes.Remove(item.Key);
                 try { await _hue.Change(item.Key, item.Value, Lifetime); }
-                catch when (!_closed) { Notice("Could not update the light. Check the Hue Bridge."); _optimistic.Remove(item.Key); }
+                catch when (!_closed) { CardNotice(1, "Check the Hue Bridge and retry."); _optimistic.Remove(item.Key); }
                 await Task.Delay(item.Key.StartsWith("groups/") ? 300 : 110, Lifetime);
             }
         }

@@ -14,13 +14,13 @@ internal sealed partial class MainWindow
     DateTimeOffset? _inspecting;
     string _powerMessage = "";
     Microsoft.UI.Xaml.Documents.Run? _watt;
-    TextBlock? _readingTime;
+    TextBlock? _readingTime, _rateUnit;
     Ellipse? _powerLive;
     Canvas? _powerPlot;
     Border? _cursor;
     DateTimeOffset _lastMetrics;
     static string Percent(double d) => double.IsFinite(d) ? $"{d:0}%" : "N/A";
-    static string Rate(double n) => !double.IsFinite(n) ? "N/A" : n >= 1000 ? $"{n / 1000:0.#}G" : n >= 100 ? $"{n:0}" : $"{n:0.0}";
+    static string Rate(double n) => !double.IsFinite(n) ? "N/A" : n >= 100 ? $"{n:0}" : $"{n:0.0}";
     void Sample(Metrics m)
     {
         if (_metrics.Count > 0 && _metrics[^1].Adapter != m.Adapter)
@@ -32,11 +32,11 @@ internal sealed partial class MainWindow
     }
     void MetersTile()
     {
-        var c = _panels[5]; c.Children.Clear(); Array.Clear(_plots); Array.Clear(_numbers);
+        var c = _panels[5]; c.Children.Clear(); Array.Clear(_plots); Array.Clear(_numbers); _rateUnit = null;
         if (!_boxes.TryGetValue(5, out var b)) return;
         int count = _prefs.Meters.Count(x => x);
-        double margin = _compact ? 10 : b.Width < 430 ? 19 : 25, top = _compact ? 3 : 56;
-        if (!_compact) c.Label("PC performance", margin, 14, b.Width - 2 * margin, 40, 24, Ink, true);
+        double margin = _compact ? 10 : b.Width < 448 ? 18 : 24, top = _compact ? 3 : 56;
+        if (!_compact) c.Heading(Mark.Performance, "PC performance", b.Width);
         double w = (b.Width - 2 * margin) / (_compact ? count : 1);
         double h = (b.Height - top - (_compact ? 3 : 18)) / (_compact ? 1 : count);
         int idx = 0;
@@ -46,12 +46,12 @@ internal sealed partial class MainWindow
             double x = margin + (_compact ? idx * w : 0), y = top + (_compact ? 0 : idx * h);
             var line = c.At(new Canvas(), x, y, w, h);
             bool mini = w < 430;
-            double legend = mini ? 131 : _compact ? 181 : 202;
+            double legend = mini ? 148 : _compact ? 184 : 202;
             if (idx > 0 && !_compact) line.At(Round(EdgeColor, 0), 0, 0, w, 1);
             if (i == 0)
             {
-                line.Label("CPU", 0, 4, 54, h, mini ? 19 : 23, Muted).Type(570, -25);
-                _numbers[0] = line.Label("...", 48, 0, legend - 48, h, mini ? 27 : 36, Ink, true, TextAlignment.Right).Type(620, -40);
+                line.Label("CPU", 0, 0, 54, h, mini ? 18 : 21, Muted, true);
+                _numbers[0] = line.Label("...", 48, 0, legend - 48, h, mini ? 26 : 32, Ink, true, TextAlignment.Right).Tabular();
             }
             else if (i == 1)
             {
@@ -64,22 +64,22 @@ internal sealed partial class MainWindow
                     if (j == 0) line.At(Round(color, 0), 0, mid - 1.8, mark, 3.6);
                     else for (int k = 0; k < 4; k++) line.At(Round(color, 0), k * (mark + 2) / 4, mid - 1.8, (mark - 6) / 4, 3.6);
                     line.Label(j == 0 ? "GPU" : "VRAM", mark + (mini ? 5 : 9), mid - 16, mini ? 59 : 84,
-                        32, mini ? 16 : _compact ? 20 : 21, color).Type(590, -25);
+                        32, mini ? 17 : _compact ? 20 : 21, color, true);
                     _numbers[1 + j] = line.Label("...", legend - (mini ? 56 : 74), mid - 16, mini ? 56 : 74, 32,
-                        mini ? 19 : 23, Ink, true, TextAlignment.Right).Type(640, -35);
+                        mini ? 19 : 23, Ink, true, TextAlignment.Right).Tabular();
                 }
             }
             else
             {
                 line.Label("Network", 0, h / 2 - 31, legend - 45, 28, mini ? 16 : 18, Muted, true);
-                line.Label("Mbps", 0, h / 2 - 31, legend, 28, 16, Muted, false, TextAlignment.Right);
+                _rateUnit = line.Label("Mbps", 0, h / 2 - 31, legend, 28, 16, Muted, false, TextAlignment.Right);
                 for (int j = 0; j < 2; j++)
                 {
                     double cell = legend / 2, at = j == 0 ? 0 : cell + (mini ? 2 : 12);
                     string color = j == 0 ? Blue : Orange;
                     double arrow = mini ? 15 : 20;
                     line.At(Icon(j == 0 ? "\uE74B" : "\uE74A", arrow, color), at, h / 2 - 2, arrow, 33);
-                    _numbers[3 + j] = line.Label("...", at + arrow + 3, h / 2 - 2, cell - arrow, 33, mini ? 17 : 24, color, true);
+                    _numbers[3 + j] = line.Label("...", at + arrow + 3, h / 2 - 2, cell - arrow, 33, mini ? 17 : 22, color, true).Tabular();
                 }
             }
             double chartH = Math.Min(h * .88, 132);
@@ -92,7 +92,10 @@ internal sealed partial class MainWindow
     {
         if (_metrics.Count == 0 || !_boxes.ContainsKey(5)) return;
         var m = _metrics[^1];
-        string[] values = [Percent(m.Cpu), Percent(m.Gpu), Percent(m.Vram), Rate(m.Down), Rate(m.Up)];
+        bool gigabit = m.Down >= 1000 || m.Up >= 1000;
+        if (_rateUnit != null) _rateUnit.Text = gigabit ? "Gbps" : "Mbps";
+        double divisor = gigabit ? 1000 : 1;
+        string[] values = [Percent(m.Cpu), Percent(m.Gpu), Percent(m.Vram), Rate(m.Down / divisor), Rate(m.Up / divisor)];
         for (int i = 0; i < 5; i++) if (_numbers[i] != null) _numbers[i]!.Text = values[i];
         var speed = Math.Max(1, _metrics.SelectMany(v => new[] { v.Down, v.Up }).Where(double.IsFinite).DefaultIfEmpty(0).Max() * 1.12);
         for (int i = 0; i < 3; i++)
@@ -163,7 +166,7 @@ internal sealed partial class MainWindow
         {
             Data = geometry,
             Stroke = Brush(color),
-            StrokeThickness = dash ? 1.6 : 2,
+            StrokeThickness = dash ? 1.5 : curve ? 1.8 : 2,
             StrokeLineJoin = PenLineJoin.Round,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
@@ -185,26 +188,38 @@ internal sealed partial class MainWindow
             return;
         }
         double top = h > 400 ? 208 : 142;
-        var reading = c.Label("", 25, 52, w - 50, top - 65, h > 400 ? 112 : w < 430 ? 58 : 68, Ink, true).Type(600, -65);
+        var reading = c.Label("", 24, 52, w - 48, top - 65, h > 400 ? Math.Min(108, (w - 116) / 3.5) : w < 430 ? 56 : 68, Ink, true).Type(600, -35).Tabular();
         _watt = new Microsoft.UI.Xaml.Documents.Run { Text = "..." };
         reading.Inlines.Add(_watt);
         reading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  W", FontSize = h > 400 ? 49 : 30, FontWeight = new() { Weight = 500 }, CharacterSpacing = -40, Foreground = Brush(Muted) });
         _readingTime = c.Label("", w - 142, 13, 118, 40, 18, Muted, false, TextAlignment.Right);
         _powerLive = c.At(new Ellipse { Fill = Brush(Accent) }, w - 71, 30, 8, 8);
+        var history = c.At(Btn("Power history", End, bg: Clear, iconOnly: true), 24, top, w - 48, h - top - 48);
+        AutomationProperties.SetHelpText(history, "Use Left and Right to move by a minute. Press Enter to return to live power.");
         _powerPlot = c.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 24, top, w - 48, h - top - 48);
+        ToolTipService.SetToolTip(_powerPlot, "Drag to inspect a reading");
         _cursor = c.At(Round(Muted, 1), 0, top, 1.5, h - top - 48);
         _cursor.IsHitTestVisible = false; _cursor.Show(false);
-        c.Label("1 hour ago", 26, h - 47, 142, 34, 18, Muted);
+        c.Label("1 hour ago", 24, h - 47, 142, 34, 18, Muted);
         c.Label("Now", w - 102, h - 47, 76, 34, 18, Muted, false, TextAlignment.Right);
-        void Inspect(PointerRoutedEventArgs e)
+        void Inspect(double x)
         {
-            double x = Math.Clamp(e.GetCurrentPoint(_powerPlot).Position.X, 0, _powerPlot.Width);
+            x = Math.Clamp(x, 0, _powerPlot.Width);
             _inspecting = DateTimeOffset.Now.AddHours(x / _powerPlot.Width - 1);
             _cursor.Show(true); Canvas.SetLeft(_cursor, 24 + x); PowerNumber();
         }
         void End() { _inspecting = null; _cursor?.Show(false); PowerNumber(); }
-        _powerPlot.PointerPressed += (_, e) => { _powerPlot.CapturePointer(e.Pointer); Inspect(e); };
-        _powerPlot.PointerMoved += (_, e) => { if (_inspecting != null) Inspect(e); };
+        history.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (VirtualKey.Left or VirtualKey.Right)) return;
+            var offset = (DateTimeOffset.Now - (_inspecting ?? DateTimeOffset.Now)).TotalMinutes;
+            offset += e.Key == VirtualKey.Left ? 1 : -1;
+            if (offset < .1) End(); else Inspect(_powerPlot.Width * (1 - offset / 60));
+            e.Handled = true;
+        };
+        history.LostFocus += (_, _) => End();
+        _powerPlot.PointerPressed += (_, e) => { _powerPlot.CapturePointer(e.Pointer); Inspect(e.GetCurrentPoint(_powerPlot).Position.X); };
+        _powerPlot.PointerMoved += (_, e) => { if (_inspecting != null && e.GetCurrentPoint(_powerPlot).IsInContact) Inspect(e.GetCurrentPoint(_powerPlot).Position.X); };
         _powerPlot.PointerReleased += (_, e) => { _powerPlot.ReleasePointerCapture(e.Pointer); End(); };
         _powerPlot.PointerCaptureLost += (_, _) => End();
         _powerPlot.PointerCanceled += (_, _) => End();
@@ -214,7 +229,8 @@ internal sealed partial class MainWindow
     {
         if (_watt == null) return;
         var sample = _inspecting is { } time ? _history.Inspect(time) : _history.Samples.LastOrDefault();
-        _watt.Text = sample != null && double.IsFinite(sample.Watts) ? $"{sample.Watts:0.#}" : "···";
+        _watt.Text = sample != null && double.IsFinite(sample.Watts) ?
+            sample.Watts >= 1000 ? $"{sample.Watts:0}" : $"{sample.Watts:0.#}" : "···";
         bool live = _inspecting == null && _powerMessage.Length == 0 && sample != null;
         _powerLive!.Show(live);
         _readingTime!.Text = _inspecting?.ToString("t") ?? (live ? "Live" : _powerMessage.Length == 0 ? "Connecting" :

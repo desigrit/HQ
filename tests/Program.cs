@@ -120,6 +120,64 @@ for (int mask = 1; mask < 64; mask++)
     }
 }
 
+int[] ReadingOrder(Dictionary<int, Box> layout) => layout.OrderBy(pair => pair.Value.Y != 84)
+    .ThenBy(pair => pair.Value.X).Select(pair => pair.Key).ToArray();
+for (int mask = 1; mask < 64; mask++)
+{
+    var initial = new Preferences().Tiles;
+    for (int i = 0; i < initial.Length; i++)
+    {
+        initial[i].Enabled = (mask & 1 << i) != 0;
+        initial[i].Size = random.Next(3);
+        if (initial[i].Enabled && i % 2 == 0) Layout.Resize(initial, i, true, 245 + 21 * i);
+        if (initial[i].Enabled && i % 2 == 1) Layout.Resize(initial, i, false, 357 + 72 * i);
+    }
+    var before = Layout.Arrange(initial);
+    var order = ReadingOrder(before);
+    Assert(Layout.DropTarget(before, -1, 2, 76) == -1 && !Layout.Swap(initial, order[0], -1), "drop outside dashboard");
+    Assert(!Layout.Swap(initial, order[0], order[0]) && initial.All(t => t.Position == -1), "same card preserves automatic layout");
+    int hidden = Array.FindIndex(initial, t => !t.Enabled);
+    if (hidden >= 0) Assert(!Layout.Swap(initial, order[0], hidden), "cannot swap into a hidden position");
+    foreach (int from in order)
+    foreach (int to in order.Where(i => i != from))
+    {
+        var tiles = initial.Select(t => t with { }).ToArray();
+        var dest = before[to];
+        Assert(Layout.DropTarget(before, from, dest.X + 15, dest.Y + 15) == to, "drop on target");
+        Assert(Layout.DropTarget(before, from, dest.X - 4, dest.Y + 24) == -1, "drop in gutter");
+        Assert(Layout.Swap(tiles, from, to), "valid swap");
+        var expected = order.Select(id => id == from ? to : id == to ? from : id).ToArray();
+        var swapped = Layout.Arrange(tiles);
+        Assert(ReadingOrder(swapped).SequenceEqual(expected), "only the requested cards change reading order");
+        Assert(tiles.Select(t => t with { Position = -1 }).SequenceEqual(initial), "swap preserves each card's settings");
+        Assert(tiles.Select(t => t.Position).Order().SequenceEqual(Enumerable.Range(0, 6)), "unique order including hidden cards");
+        var live = Layout.Arrange(tiles, true);
+        if (tiles[0].Enabled)
+        {
+            Assert(live[0].X == 18 && (!tiles[5].Enabled || live[5].Y == 4), "live reading area and performance strip stay anchored");
+            Assert(live.Where(p => p.Key != 0 && p.Key != 5).OrderBy(p => p.Value.Y).ThenBy(p => p.Value.X)
+                .Select(p => p.Key).SequenceEqual(expected.Where(i => i != 0 && i != 5)), "live controls follow chosen order");
+        }
+        foreach (var view in new[] { swapped, live })
+        foreach (var (id, box) in view)
+        {
+            Assert(box.X >= 0 && box.X + box.Width <= 1920 && box.Y >= 0 && box.Y + box.Height <= 720 &&
+                   box.Width >= 345 && box.Height >= 70, "reordered bounds");
+            Assert(view.All(p => p.Key == id || !p.Value.Intersects(box)), "reordered cards do not overlap");
+        }
+        var reloaded = JsonSerializer.Deserialize<Tile[]>(JsonSerializer.Serialize(tiles))!;
+        reloaded[to].Enabled = false;
+        Assert(ReadingOrder(Layout.Arrange(reloaded)).SequenceEqual(expected.Where(id => id != to)), "hide preserves chosen order");
+        reloaded[to].Enabled = true;
+        Assert(Layout.Arrange(reloaded).SequenceEqual(swapped), "restore order and dimensions after restart");
+        reloaded[to].Preset(2);
+        Assert(!reloaded[to].Manual && ReadingOrder(Layout.Arrange(reloaded)).SequenceEqual(expected), "preset preserves order");
+        Assert(Layout.Swap(reloaded, from, to) && ReadingOrder(Layout.Arrange(reloaded)).SequenceEqual(order), "second swap reverses the first");
+    }
+}
+var duplicate = new Preferences().Tiles;
+foreach (var tile in duplicate) tile.Position = 2;
+Assert(Layout.Arrange(duplicate).SequenceEqual(grid) && Layout.Swap(duplicate, 0, 5) && Layout.Order(duplicate)[0] == 5, "heal invalid saved positions");
 var c = new CaptionBuffer();
 var deferred = new Queue<Action>();
 using (var client = new Speech(deferred.Enqueue))
@@ -138,6 +196,9 @@ Assert(c.Apply(session, "device", 0, "cpu") && c.Device == "cpu", "CPU fallback 
 c.Apply(session, "partial", 0, "Start");
 c.Apply(session, "final", 0, "Started");
 Assert(!c.Apply(session, "partial", 0, "late") && c.Lines.Single() == "Started", "replace interim words");
+int nextSession = c.Start();
+Assert(!c.Apply(session, "partial", 0, "late") && c.Apply(nextSession, "final", 0, "Next") &&
+    c.Lines.SequenceEqual(new[] { "Started", "Next" }), "switching sources preserves visible lines and ignores stale audio");
 c.Stop(now);
 Assert(c.Device == null && !c.Apply(session, "device", 0, "cuda"), "discard late device status");
 Assert(!c.Live && c.Lines.Length == 0 && c.Expiry == now.AddMinutes(5), "clear on stop");

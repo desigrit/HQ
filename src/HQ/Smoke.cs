@@ -13,9 +13,10 @@ internal sealed partial class MainWindow
     {
         try
         {
-            async Task Press(Canvas parent, string name)
+            Task Press(Canvas parent, string name) =>
+                InvokeButton(parent.Children.OfType<Button>().First(b => AutomationProperties.GetName(b) == name));
+            async Task InvokeButton(Button button)
             {
-                var button = parent.Children.OfType<Button>().First(b => AutomationProperties.GetName(b) == name);
                 var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(button);
                 var invoke = (Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer.GetPattern(
                     Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke);
@@ -42,7 +43,9 @@ internal sealed partial class MainWindow
             {
                 if (!Dark || _prefs.Theme != ThemeMode.Dark || _root.RequestedTheme != ElementTheme.Dark)
                     throw new Exception("Saved theme was not applied at startup");
-                File.WriteAllText("restart.ok", "Dark theme restored on startup.");
+                if (Layout.Order(Tiles)[0] != 4 || _boxes[4].X != 18 || _boxes[4].Y != 84)
+                    throw new Exception("Saved order was not applied at startup");
+                File.WriteAllText("restart.ok", "Dark theme and saved card order restored on startup.");
                 Close();
                 return;
             }
@@ -97,7 +100,7 @@ internal sealed partial class MainWindow
             await Capture("listening");
             await Press(_panels[0], "Stop");
             if (_speech.Buffer.Lines.Length > 0 || _compact) throw new Exception("Stop");
-            await Press(_bar, "Edit tile sizes");
+            await Press(_bar, "Edit layout");
             var balanced = _boxes;
             Layout.Resize(Tiles, 1, true, 360); PreviewResize();
             if (_boxes[4].Height != 244 || new[] { 0, 2, 3, 5 }.Any(i => _boxes[i] != balanced[i]))
@@ -108,18 +111,26 @@ internal sealed partial class MainWindow
                 _grips.Values.Any(g => g.Wide.Visibility != Visibility.Visible || g.Tall.Visibility != Visibility.Visible))
                 throw new Exception("Independent tile handles");
             await Capture("edit");
-            await Press(_bar, "Save tile sizes");
+            await Press(_bar, "Save layout");
             var varied = _boxes;
             await Capture("individual-heights");
-            await Press(_bar, "Edit tile sizes");
+            await Press(_bar, "Edit layout");
+            await InvokeButton(_grips[2].CardButton);
+            if (_picked != 2) throw new Exception("Tap selection");
+            await InvokeButton(_grips[3].CardButton);
+            if (Layout.Order(Tiles)[2] != 3 || Tiles[3].H != 341) throw new Exception("Tap swap with manual sizes");
             Layout.Resize(Tiles, 1, true, 244); PreviewResize();
             await Press(_bar, "Cancel");
             if (!_boxes.SequenceEqual(varied)) throw new Exception("Cancel changed the saved layout");
-            await Press(_bar, "Edit tile sizes");
+            await Press(_bar, "Edit layout");
             Layout.Resize(Tiles, 5, false, 750); PreviewResize();
-            await Press(_bar, "Save tile sizes");
+            await Press(_bar, "Save layout");
             var staggered = _boxes;
             await Press(_bar, "Settings"); await Capture("settings");
+            await Press((Canvas)_options!.Children[5], "PC performance medium");
+            if (Tiles[5].Manual) throw new Exception("Preset must clear manual size");
+            await Press((Canvas)_options!.Children[5], "Restore PC performance manual size");
+            if (!_boxes.SequenceEqual(staggered)) throw new Exception("Undo lost manual dimensions");
             _prefs.Tiles[4].Enabled = false; Relayout(); HideSettings(); await Capture("five");
             _prefs.Tiles[4].Enabled = true; Relayout();
             if (_boxes[5].Width != 750 || !_boxes.SequenceEqual(staggered)) throw new Exception("Manual restore");
@@ -150,6 +161,44 @@ internal sealed partial class MainWindow
             foreach (var tile in _prefs.Tiles) tile.Preset(1);
             Relayout(false);
             await Capture("dark");
+            Layout.Resize(Tiles, 4, false, 345); Layout.Resize(Tiles, 4, true, Layout.MinHeight);
+            _days = true; Relayout(false);
+            if (_boxes[4].Width != 345 || _boxes[4].Height != 244) throw new Exception("Compact forecast");
+            await Capture("compact-days");
+            await Press(_panels[4], "Show the next four hours");
+            if (_days) throw new Exception("Return to hourly forecast");
+            Tiles[4].Preset(1); Relayout(false);
+            await Press(_bar, "Edit layout");
+            var home = _boxes[4];
+            // Verify the actual WinUI content surface and both resize handles cover their intended targets.
+            _board.UpdateLayout();
+            foreach (var (id, editor) in _grips)
+            {
+                var surface = (Grid)editor.CardButton.Content;
+                if (surface.ActualWidth < _boxes[id].Width - 12 || surface.ActualHeight < _boxes[id].Height - 12 ||
+                    editor.Wide.ActualWidth < 54 || editor.Tall.ActualHeight < 54)
+                    throw new Exception("Incomplete touch targets on " + Layout.Titles[id]);
+            }
+            _origin = new Point(home.X + 250, home.Y + 150);
+            DropCard(4, new Point(640, 220));
+            if (_picked >= 0 || _floating != null || !_boxes.SequenceEqual(balanced)) throw new Exception("Drop in gutter");
+            var dest = new Point(_boxes[0].X + 310, _boxes[0].Y + 132);
+            DragCard(4, dest);
+            if (_picked != 4 || _target != 0 || _floating == null) throw new Exception("Drag preview");
+            await Capture("edit-dark");
+            DropCard(4, dest);
+            if (_picked >= 0 || _target >= 0 || _floating != null || _boxes[4] != balanced[0]) throw new Exception("Drag swap");
+            await Press(_bar, "Save layout");
+            await Capture("reordered");
+            await Press(_bar, "Settings");
+            await Press(_settings!, "Devices");
+            var field = _options!.Children.OfType<Canvas>().SelectMany(r => r.Children.OfType<TextBox>())
+                .Single(t => AutomationProperties.GetName(t) == "Port");
+            field.Text = "65536";
+            await Press(_settings!, "Done");
+            if (_page != 3 || _settings == null) throw new Exception("Unsaved device settings");
+            await Press(_settings, "Discard");
+            if (_settings != null || _prefs.VlcPort != 8080) throw new Exception("Discard device edits");
             await Press(_bar, "Settings");
             await Press(_settings!, "Display");
             await Capture("theme-dark");
@@ -160,8 +209,26 @@ internal sealed partial class MainWindow
             HideSettings();
             await Press(_panels[0], "Listen");
             await Capture("dark-listening");
-            await Press(_panels[0], "Stop");
+            _speech.Buffer.Apply(_speech.Buffer.Session, "status", 0, "Audio unavailable. Check the source.");
+            SpeechChanged();
+            if (_captionStatus?.Text == "Listening" || _speechText?.Text != "Perfect. Where should I meet you?")
+                throw new Exception("Audio failure obscures the latest words");
+            CardNotice(1, "Check the Hue Bridge and retry.");
+            LightsTile();
+            if (_cardNotices[1].Parent != _board || Canvas.GetLeft(_cardNotices[1]) < _boxes[0].X + _boxes[0].Width)
+                throw new Exception("Device feedback moved over the transcript or vanished during a refresh");
+            await Capture("audio-recovery");
+            Notice("Check Windows audio devices and permissions.");
+            if (Canvas.GetTop(_toast) + _toast.Height >= _boxes[0].Y) throw new Exception("Notice overlaps the transcript");
+            _toast.Show(false);
+            _speech.Buffer.Apply(_speech.Buffer.Session, "status", 0, "Listening"); SpeechChanged();
+            await Press(_bar, "Settings"); await Capture("live-settings");
+            await Press((Canvas)_shade!, "Stop captions");
+            if (Listening || _speech.Buffer.Lines.Length > 0 || _boxes[4] != balanced[0]) throw new Exception("Stop from preview");
+            HideSettings();
             _prefs.Pins.RemoveRange(1, _prefs.Pins.Count - 1); LightsTile();
+            var lamp = _panels[1].Children.OfType<Border>().Single();
+            if (lamp.Width > 286 || lamp.Height > 109) throw new Exception("Single favorite grew beyond its maximum size");
             await Capture("one-light");
             for (int i = 0; i < 4; i++)
             {
@@ -188,7 +255,7 @@ internal sealed partial class MainWindow
             if (_settings == null) throw new Exception("Tray settings");
             Closed += (_, _) =>
             {
-                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Windows, themes, tray menu and exit passed. Explorer registration and recovery: " + trayAvailable);
+                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Reorder, resize, Settings, themes, tray menu and exit passed. Explorer registration and recovery: " + trayAvailable);
             };
             _tray.TestMenu(3);
         }

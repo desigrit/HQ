@@ -7,8 +7,9 @@ HQ is a Windows companion dashboard for a 1920 × 720 touchscreen. Control the r
 1. Download the [latest Windows x64 release](https://github.com/desigrit/HQ/releases/latest).
 2. Extract the **entire ZIP** to a short path such as `C:\HQ`. Keep `HQ.exe`, its libraries and the `backend` folder together.
 3. Run **HQ.exe**. HQ looks for the 1920 × 720 screen. Choose another screen under **Settings > Display**. F11 switches between full screen and a window. Escape closes the current panel.
-4. In **Settings > Tiles**, turn on the tiles you need. Tap S, M or L for a preset. Tap the pencil beside Settings to resize a card. Drag its side handle to change the width or its vertical handle to change the height. A taller card takes space only from cards directly above or below it.
-5. Tap **Save** to lock the new sizes or **Cancel** to undo your edits. Edited cards appear as **Manual** in Settings. Choosing a preset clears that card's override. The layout adapts when you hide cards and restores the saved sizes when you bring them back.
+4. In **Settings > Tiles**, turn on the cards you need. When captions are off, tap the pencil beside Settings. Drag a card onto another to swap them, or tap the two cards in turn. With a keyboard, use Tab and Enter to select each card.
+5. Drag a side handle to change width or a vertical handle to change height. A taller card takes space only from the cards directly above or below it. Tap **Save** to keep the order and sizes, or **Cancel** to abandon the whole edit. Escape clears a selection before it cancels the edit.
+6. In **Settings > Tiles**, resized cards show **Manual** and their dimensions. Choose S, M or L to clear that card's manual size. **Undo** restores it until you close Settings. Your order survives size changes, listening and hiding cards.
 
 The portable build targets Windows 10 version 2004 or newer and Windows 11. It includes .NET, the Windows App SDK and the local caption runtime.
 
