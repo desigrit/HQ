@@ -24,6 +24,23 @@ internal sealed partial class MainWindow
                 await Task.Delay(160);
             }
 
+            void CheckHeaders()
+            {
+                for (int id = 1; id <= 5; id++)
+                {
+                    if (_compact && id == 5) continue; // The meter strip has no title.
+                    var children = _panels[id].Children;
+                    if (children[0] is not FrameworkElement icon || children[1] is not Grid slot ||
+                        slot.Children[0] is not TextBlock title || title.IsTextTrimmed ||
+                        title.FontSize != 22 || title.FontWeight.Weight != 600 || title.CharacterSpacing != -25 ||
+                        ((SolidColorBrush)title.Foreground).Color != Brush(Muted).Color ||
+                        icon.Width != 22 || icon.Height != 22 || Canvas.GetLeft(icon) != 24 ||
+                        Canvas.GetTop(icon) != 22 || Canvas.GetLeft(slot) != 54 ||
+                        Canvas.GetTop(slot) != 13 || slot.Height != 40)
+                        throw new Exception($"Inconsistent header on {Layout.Titles[id]} at width {_boxes[id].Width}");
+                }
+            }
+
             async Task Capture(string name, int delay = 720)
             {
                 await Task.Delay(delay);
@@ -52,6 +69,7 @@ internal sealed partial class MainWindow
                 return;
             }
             await Capture("first-run");
+            CheckHeaders();
             await Press(_panels[0], "Listen");
             if (!_modelRequest || Listening) throw new Exception("First Listen needs approval");
             await Press(_panels[0], "Cancel");
@@ -97,6 +115,7 @@ internal sealed partial class MainWindow
                 _history.Add(captureTime.AddSeconds(i * 2 - 3600), watts);
             }
             Relayout(false); await Capture("dashboard");
+            CheckHeaders();
             if (_brightnessButton?.Content is not AnimatedVisualPlayer sun || sun.Duration <= TimeSpan.Zero ||
                 !_panels[5].Children.OfType<AnimatedVisualPlayer>().Any(a => a.Duration > TimeSpan.Zero))
                 throw new Exception("Native Lottie assets did not load");
@@ -106,6 +125,7 @@ internal sealed partial class MainWindow
             await Press(_panels[0], "Listen");
             if (!Listening || !_compact || _speech.Buffer.Lines.Length != 2) throw new Exception("Listen");
             await Capture("listening");
+            CheckHeaders();
             var lightRows = _panels[1].Children.OfType<Border>().ToArray();
             if (lightRows.Length != 2 || lightRows.Any(b => b.Width != _boxes[1].Width - 36))
                 throw new Exception("Home buttons should fill the narrow card");
@@ -181,6 +201,16 @@ internal sealed partial class MainWindow
             foreach (var tile in _prefs.Tiles) tile.Preset(1);
             Relayout(false);
             await Capture("dark");
+            CheckHeaders();
+            // Exercise the former size breakpoint and the minimum width side by side.
+            Layout.Resize(Tiles, 1, false, 447);
+            Layout.Resize(Tiles, 2, false, 448);
+            Layout.Resize(Tiles, 5, false, 345);
+            Relayout(false);
+            await Capture("mixed-headers");
+            CheckHeaders();
+            foreach (var tile in Tiles) tile.Preset(1);
+            Relayout(false);
             await Press(_bar, "Dim HQ");
             _brightnessSlider!.Value = 48;
             if (!_dimming || _prefs.Brightness != 48 || Math.Abs(_shadeLayer.Opacity - .52) > .005 ||
@@ -193,6 +223,7 @@ internal sealed partial class MainWindow
             _days = true; Relayout(false);
             if (_boxes[4].Width != 345 || _boxes[4].Height != 244) throw new Exception("Compact forecast");
             await Capture("compact-days");
+            CheckHeaders();
             await Press(_panels[4], "Show the next four hours");
             if (_days) throw new Exception("Return to hourly forecast");
             Tiles[4].Preset(1); Relayout(false);
@@ -241,6 +272,7 @@ internal sealed partial class MainWindow
             HideSettings();
             await Press(_panels[0], "Listen");
             await Capture("dark-listening");
+            CheckHeaders();
             var fullStrip = _boxes[5];
             await Press(_bar, "Dim HQ");
             if (_boxes[5].X + _boxes[5].Width >= Canvas.GetLeft(_brightnessButton!) ||
@@ -301,7 +333,7 @@ internal sealed partial class MainWindow
             if (_settings == null) throw new Exception("Tray settings");
             Closed += (_, _) =>
             {
-                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Dimmer, clock, Lottie visuals, Home, meters, reorder, resize, Settings, themes, tray menu and exit passed. Explorer recovery: " + trayAvailable);
+                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Dimmer, clock, Lottie visuals, card headers, Home, meters, reorder, resize, Settings, themes, tray menu and exit passed. Explorer recovery: " + trayAvailable);
             };
             _tray.TestMenu(3);
         }

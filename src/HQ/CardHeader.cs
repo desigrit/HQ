@@ -7,25 +7,20 @@ internal static class CardHeader
 
     public static void Heading(this Canvas c, Mark mark, string title, double width, double reserve = 22)
     {
-        bool narrow = width < 448;
-        bool dynamicTitle = mark is Mark.Pin or Mark.Playback;
-        double inset = narrow ? 18 : 24;
-        double icon = narrow ? 20 : 22;
-        double start = inset + icon + 8;
+        // Only the space available to the title changes when a card is resized.
+        const double inset = 24, icon = 22, start = inset + icon + 8;
         FrameworkElement symbol = mark switch
         {
-            Mark.Performance => Art(new MotionArt.SystemMeter { Color_FFFFFF = Brush(Ink).Color }, icon, icon),
+            Mark.Performance => Art(new MotionArt.SystemMeter { Color_FFFFFF = Brush(Muted).Color }, icon, icon),
             Mark.Playback when title == "Playing" => Art(new MotionArt.Voice { Color_FFFFFF = Brush(Muted).Color }, icon, icon, true),
             Mark.Playback => Wave(true, Muted),
             _ => Symbol(mark)
         };
-        if (mark == Mark.Performance) icon += 3;
         c.At(symbol, inset, 33 - icon / 2, icon, icon);
-        c.Label(title, start, 13, width - start - reserve, 40,
-            narrow ? 20 : dynamicTitle ? 22 : 24, dynamicTitle ? Muted : Ink, true).Type(600, -25);
+        c.Label(title, start, 13, width - start - reserve, 40, 22, Muted, strong: true);
     }
 
-    public static Viewbox Symbol(Mark mark)
+    static Viewbox Symbol(Mark mark)
     {
         var drawing = new Canvas { Width = 24, Height = 24 };
         var path = new PathGeometry();
@@ -39,7 +34,7 @@ internal static class CardHeader
         void Curve(double x1, double y1, double x2, double y2, double x, double y) =>
             part.Segments.Add(new BezierSegment { Point1 = new(x1, y1), Point2 = new(x2, y2), Point3 = new(x, y) });
         void Oval(double x, double y, double width, double height) =>
-            drawing.At(new Ellipse { Stroke = Brush(Ink), StrokeThickness = 1.8 }, x, y, width, height);
+            drawing.At(new Ellipse { Stroke = Brush(Muted), StrokeThickness = 1.8 }, x, y, width, height);
         switch (mark)
         {
             case Mark.Plug:
@@ -66,7 +61,7 @@ internal static class CardHeader
         }
         drawing.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
         {
-            Data = path, Stroke = Brush(mark == Mark.Pin ? Muted : Ink), StrokeThickness = 1.8,
+            Data = path, Stroke = Brush(Muted), StrokeThickness = 1.8,
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round
         });
