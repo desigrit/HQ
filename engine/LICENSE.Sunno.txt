@@ -23,5 +23,5 @@ SOFTWARE.
 ---
 
 This licence covers Sunno's own source. Redistributed third-party components
-remain under their own licences — see THIRD-PARTY-NOTICES.md, which flags the
+remain under their own licences. See NOTICE.Sunno.md, which flags the
 two that are not permissive (soxr, LGPL-2.1-or-later; tqdm, MPL-2.0 AND MIT).

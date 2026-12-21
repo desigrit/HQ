@@ -25,3 +25,54 @@ jobs:
         run: |
           ./build/engine.ps1
           ./artifacts/win-x64/backend/python/python.exe -u ./artifacts/win-x64/backend/hq_speech.py --check
+      - name: Publish native dashboard
+        run: dotnet publish src/HQ/HQ.csproj -c Release -r win-x64 -o artifacts/win-x64
+      - name: Exercise WinUI on the isolated runner
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          ./build/smoke.ps1
+      - name: Collect diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard
+          path: diagnostics/
+          retention-days: 4
+      - name: Package x64
+        if: github.ref == 'refs/heads/main'
+        run: ./build/package.ps1 -Architecture x64
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: HQ-x64
+          path: artifacts/HQ-*-win-x64.zip
+          compression-level: 0
+          retention-days: 4
+
+  arm64:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Cross-publish ARM64
+        run: dotnet publish src/HQ/HQ.csproj -c Release -r win-arm64 -o artifacts/win-arm64
+      - uses: actions/cache@v4
+        with:
+          path: .engine
+          key: sunno-1.0.99-arm64
+      - name: Prepare ARM64 speech runtime
+        run: ./build/engine.ps1 -Architecture arm64
+      - name: Package ARM64
+        if: github.ref == 'refs/heads/main'
+        run: ./build/package.ps1 -Architecture arm64
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: HQ-arm64
+          path: artifacts/HQ-*-win-arm64.zip
+          compression-level: 0
+          retention-days: 4

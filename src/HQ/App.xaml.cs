@@ -1,0 +1,213 @@
+using Microsoft.UI.Windowing;
+using Windows.Graphics;
+using Windows.UI.ViewManagement;
+
+namespace HQ;
+
+public partial class App : Application
+{
+    MainWindow? _main;
+    public App()
+    {
+        InitializeComponent();
+        UnhandledException+=(_,e)=>Report(e.Exception);
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        try { _main=new MainWindow(); _main.Activate(); }
+        catch (Exception ex) { Report(ex); throw; }
+    }
+
+    public static bool Testing=>Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true" &&
+        Environment.GetCommandLineArgs().Contains("--smoke");
+
+    static void Report(Exception e)
+    {
+        try
+        {
+            var location=Testing?Environment.CurrentDirectory:Preferences.Folder;
+            Directory.CreateDirectory(location);
+            File.WriteAllText(Path.Combine(location,"crash.txt"), Testing?e.ToString():e.GetType().Name+Environment.NewLine+e.StackTrace);
+        }
+        catch { }
+    }
+}
+
+internal sealed partial class MainWindow : Window
+{
+    readonly Preferences _prefs=App.Testing ? new() : Preferences.Read();
+    readonly Canvas _stage=new(){Width=1920,Height=720};
+    readonly Canvas _board=new(){Width=1920,Height=720};
+    readonly Canvas _bar=new();
+    readonly Border[] _frames=new Border[6];
+    readonly Canvas[] _panels=new Canvas[6];
+    readonly CancellationTokenSource _life=new();
+    readonly Speech _speech;
+    readonly DispatcherTimer _clock=new(){Interval=TimeSpan.FromSeconds(1)};
+    readonly UISettings _ui=new();
+    readonly Viewbox _screen;
+    readonly Grid _root;
+    readonly Windows.UI.Color _transparent=Windows.UI.Color.FromArgb(0,0,0,0);
+    readonly Border _toast=new(){Padding=new(26,15,26,15),CornerRadius=new(20),IsHitTestVisible=false};
+    Dictionary<int,Box> _boxes=[];
+    TextBlock? _time,_date;
+    int _toastId;
+    bool _compact;
+    bool _loaded;
+    bool _closed;
+    bool Listening=>_speech.Buffer.Live && _draft==null;
+    Tile[] Tiles=>_draft??_prefs.Tiles;
+    bool Motion=>_ui.AnimationsEnabled && !_closed;
+    CancellationToken Lifetime=>_life.Token;
+
+    public MainWindow()
+    {
+        Title="HQ";
+        _speech=new Speech(Post);
+        _speech.Changed+=SpeechChanged; _speech.Failed+=Notice;
+        _stage.Children.Add(_board);
+        _board.Children.Add(_bar);
+        for (int i=0;i<6;i++)
+        {
+            _panels[i]=new Canvas();
+            _frames[i]=new Border{CornerRadius=new(32),Child=_panels[i]};
+            _frames[i].Named(Layout.Titles[i]);
+            _board.Children.Add(_frames[i]);
+        }
+        _screen=new Viewbox{Stretch=Stretch.Uniform,Child=_stage};
+        _root=new Grid{Children={_screen}};
+        _stage.At(_toast,440,605,1040,80); _toast.Show(false); Canvas.SetZIndex(_toast,100);
+        Content=_root;
+        _root.KeyDown+=OnKey;
+        _root.ActualThemeChanged+=(_,_)=>{if (_loaded) Theme();};
+        _root.Loaded+=(_,_)=>{
+            if (_loaded) return;
+            _loaded=true;
+            Theme();
+            _clock.Tick+=(_,_)=>Tick(); _clock.Start();
+            if (App.Testing) _=SmokeTest();
+            else StartServices();
+        };
+        Closed+=(_,_)=>{
+            _closed=true; _clock.Stop(); _life.Cancel(); _speech.Dispose(); StopServices();
+        };
+        if (App.Testing) AppWindow.ResizeClient(new SizeInt32(1280,480));
+        else TargetDisplay();
+    }
+
+    void TargetDisplay()
+    {
+        var displays=DisplayArea.FindAll();
+        var screen=displays.FirstOrDefault(d=>d.DisplayId.Value.ToString()==_prefs.Display)
+            ?? displays.FirstOrDefault(d=>d.OuterBounds.Width==1920 && d.OuterBounds.Height==720);
+        bool full=screen!=null && _prefs.FullScreen;
+        SetScreen(screen??DisplayArea.Primary,full);
+    }
+    void SetScreen(DisplayArea display,bool full)
+    {
+        if (AppWindow.Presenter.Kind==AppWindowPresenterKind.FullScreen) AppWindow.SetPresenter(AppWindowPresenterKind.Default);
+        var r=display.WorkArea;
+        int w=Math.Min(1600,(int)(r.Width*.85)), h=Math.Min((int)(r.Height*.83),(int)(w*.375)+42);
+        AppWindow.MoveAndResize(new RectInt32(r.X+(r.Width-w)/2,r.Y+(r.Height-h)/2,w,h));
+        if (full) AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+    }
+    void ToggleFull()
+    {
+        bool full=AppWindow.Presenter.Kind!=AppWindowPresenterKind.FullScreen;
+        var display=DisplayArea.GetFromWindowId(AppWindow.Id,DisplayAreaFallback.Primary);
+        _prefs.Display=display.DisplayId.Value.ToString(); _prefs.FullScreen=full;
+        SetScreen(display,full); Save();
+    }
+    void OnKey(object sender,KeyRoutedEventArgs e)
+    {
+        if (e.Key==VirtualKey.F11) ToggleFull();
+        else if (e.Key==VirtualKey.Escape)
+        {
+            if (_draft!=null) FinishEdit(false);
+            else if (_settings!=null) HideSettings();
+            else if (_palette!=null) { _palette=null; LightsTile(); }
+            else if (AppWindow.Presenter.Kind==AppWindowPresenterKind.FullScreen) ToggleFull();
+        }
+        else return;
+        e.Handled=true;
+    }
+    void Theme()
+    {
+        Dark=_root.ActualTheme==ElementTheme.Dark;
+        _root.Background=_board.Background=_stage.Background=Brush(Bg);
+        Relayout(false);
+        if (_settings!=null) Settings(_page);
+    }
+    void Post(Action action)=>DispatcherQueue.TryEnqueue(()=>{if (!_closed) action();});
+    void Save()
+    {
+        if (App.Testing) return;
+        try { _prefs.Save(); } catch (Exception) { Notice("Windows could not save your settings."); }
+    }
+    async void Notice(string text)
+    {
+        if (_closed) return;
+        int id=++_toastId;
+        _toast.Background=Brush(Ink); _toast.Child=Text(text,23,Bg,true,TextAlignment.Center); _toast.Show(true);
+        await Task.Delay(4000);
+        if (!_closed && id==_toastId) _toast.Show(false);
+    }
+    void Tick()
+    {
+        if (_time!=null) _time.Text=DateTime.Now.ToString("HH:mm");
+        if (_date!=null) _date.Text=DateTime.Now.ToString("ddd, MMM d");
+        MediaPosition();
+    }
+    void Header()
+    {
+        var c=_bar; c.Children.Clear();
+        int h=_compact ? _boxes[5].Height+8 : 84;
+        c.Place(0,0,1920,h);
+        _time=c.Label(DateTime.Now.ToString("HH:mm"),30,_compact?4:0,115,_compact?44:h,36,Ink,true);
+        _date=c.Label(DateTime.Now.ToString("ddd, MMM d"),_compact?30:149,_compact?45:0,_compact?153:300,_compact?32:h,_compact?18:22,Muted);
+        bool editing=_draft!=null;
+        if (editing)
+        {
+            c.Label("Resize tiles",700,0,520,h,26,Ink,true,TextAlignment.Center);
+            c.At(Btn("Cancel",()=>FinishEdit(false),bg:Clear),1510,(h-62)/2,132,62);
+        }
+        var edit=ActionIcon(editing?"Save tile sizes":"Edit tile sizes",editing?"\uE74E":"\uE70F",
+            ()=>{if (_draft!=null) FinishEdit(true); else BeginEdit();},28,editing?Accent:Clear,editing?Black:Ink);
+        edit.IsEnabled=Tiles.Count(t=>t.Enabled)>1;
+        c.At(edit,1650,(h-64)/2,64,64);
+        c.At(Btn("Settings",()=>Settings(0),"\uE713",25,Clear),1726,(h-64)/2,176,64).IsEnabled=!editing;
+    }
+
+    void Relayout(bool animate=true)
+    {
+        var old=_boxes;
+        _boxes=Layout.Arrange(Tiles,Listening);
+        _compact=Listening && _prefs.Tiles[5].Enabled;
+        Header();
+        _empty?.Show(false);
+        if (_boxes.Count==0)
+        {
+            _empty??=_board.At(Btn("Choose tiles",()=>Settings(0),"\uE710",26,Accent,Black),800,330,320,82);
+            _empty.Show(true);
+        }
+        for (int i=0;i<6;i++)
+        {
+            var frame=_frames[i];
+            if (!_boxes.TryGetValue(i,out var b))
+            {
+                frame.Show(false); _panels[i].Children.Clear(); continue;
+            }
+            frame.Show(true);
+            frame.IsHitTestVisible=_draft==null;
+            frame.Background=Brush(i==0?(Dark?"212327":"2B2D31"):i==5&&_compact?Bg:Card);
+            _panels[i].Width=b.Width; _panels[i].Height=b.Height;
+            _panels[i].Clip=new RectangleGeometry{Rect=new(0,0,b.Width,b.Height)};
+            if (animate && Motion) Move(frame,old.GetValueOrDefault(i),b);
+            else { frame.RenderTransform=null; frame.Place(b.X,b.Y,b.Width,b.Height); }
+        }
+        CaptionsTile(); LightsTile(); MediaTile(); PowerTile(); WeatherTile(); MetersTile();
+        if (_draft!=null) PositionGrips();
+    }
+    Button? _empty;
+}
