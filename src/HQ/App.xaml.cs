@@ -96,7 +96,7 @@ internal sealed partial class MainWindow : Window
         TargetDisplay();
         _tray = new TrayIcon(this, () =>
         {
-            if (_draft != null) { Notice("Save or cancel tile sizes before opening Settings."); return; }
+            if (_draft != null) { Notice("Save or cancel the layout before opening Settings."); return; }
             if (_settings == null) Settings(0);
         });
         Closed += (_, _) =>
@@ -144,7 +144,8 @@ internal sealed partial class MainWindow : Window
         if (e.Key == VirtualKey.F11) ToggleFull();
         else if (e.Key == VirtualKey.Escape)
         {
-            if (_draft != null) FinishEdit(false);
+            if (_draft != null && _picked >= 0) ResetPick();
+            else if (_draft != null) FinishEdit(false);
             else if (_settings != null) HideSettings();
             else if (_palette != null) { _palette = null; LightsTile(); }
             else if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen) ToggleFull();
@@ -174,6 +175,7 @@ internal sealed partial class MainWindow : Window
     {
         Dark = _root.ActualTheme == ElementTheme.Dark;
         _root.Background = _board.Background = _stage.Background = Brush(Bg);
+        if (_draft != null) BuildEditor();
         Relayout(false);
         if (_settings != null) Settings(_page);
     }
@@ -183,13 +185,30 @@ internal sealed partial class MainWindow : Window
         if (App.Testing) return;
         try { _prefs.Save(); } catch (Exception) { Notice("Windows could not save your settings."); }
     }
+    void PlaceNotice()
+    {
+        bool live = Listening && _settings == null;
+        _toast.Place(440, live ? 6 : 605, 1040, live ? 68 : 80);
+    }
     async void Notice(string text)
     {
         if (_closed) return;
         int id = ++_toastId;
+        PlaceNotice();
         _toast.Background = Brush(Ink); _toast.Child = Text(text, 23, Bg, true, TextAlignment.Center); _toast.Show(true);
         await Task.Delay(4000);
         if (!_closed && id == _toastId) _toast.Show(false);
+    }
+    async void CardNotice(int id, string text)
+    {
+        if (_closed || _draft != null || !_boxes.TryGetValue(id, out var b)) return;
+        var message = new Border { CornerRadius = new(22), Background = Brush(Ink), IsHitTestVisible = false,
+            Child = Text(text, 19, Bg, true, TextAlignment.Center) };
+        AutomationProperties.SetLiveSetting(message, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        message.Named(text);
+        _panels[id].At(message, 12, 8, b.Width - 24, 46);
+        await Task.Delay(4000);
+        if (!_closed && message.Parent == _panels[id]) _panels[id].Children.Remove(message);
     }
     void Tick()
     {
@@ -202,23 +221,23 @@ internal sealed partial class MainWindow : Window
         var c = _bar; c.Children.Clear();
         int h = _compact ? _boxes[5].Height + 8 : 84;
         c.Place(0, 0, 1920, h);
-        _time = c.Label(DateTime.Now.ToString("HH:mm"), 30, _compact ? 4 : 0, 115, _compact ? 44 : h, 36, Ink, true).Type(620, -45);
-        _date = c.Label(DateTime.Now.ToString("ddd, MMM d"), _compact ? 30 : 129, _compact ? 45 : 6, _compact ? 153 : 300, _compact ? 32 : h, _compact ? 19 : 22, Muted).Type(530, -18);
-        bool editing = _draft != null;
-        if (editing)
+        _time = c.Label(DateTime.Now.ToString("HH:mm"), 30, _compact ? 4 : 0, 115, _compact ? 44 : h, 36, Ink, true).Type(600, -35).Tabular();
+        _date = c.Label(DateTime.Now.ToString("ddd, MMM d"), _compact ? 30 : 129, _compact ? 45 : 6, _compact ? 153 : 300, _compact ? 32 : h, _compact ? 19 : 22, Muted);
+        if (_draft != null)
         {
-            c.Label("Resize tiles", 700, 0, 520, h, 26, Ink, true, TextAlignment.Center);
-            c.At(Btn("Cancel", () => FinishEdit(false), bg: Clear), 1510, (h - 62) / 2, 132, 62);
+            _editHint = c.Label(EditHint, 430, 0, 1060, h, 23, Ink, true, TextAlignment.Center);
+            c.At(Btn("Save", () => FinishEdit(true), "\uE74E", 24, Accent, Black), 1590, 10, 152, 64).Named("Save layout");
+            c.At(Btn("Cancel", () => FinishEdit(false), size: 24, bg: Card), 1754, 10, 148, 64);
+            return;
         }
-        var edit = ActionIcon(editing ? "Save tile sizes" : "Edit tile sizes", editing ? "\uE74E" : "\uE70F",
-            () => { if (_draft != null) FinishEdit(true); else BeginEdit(); }, 25, editing ? Accent : Card, editing ? Black : Ink);
+        var edit = ActionIcon("Edit layout", "\uE70F", BeginEdit, 25, Card, Ink);
         edit.IsEnabled = !Listening && Tiles.Count(t => t.Enabled) > 1;
         edit.Opacity = edit.IsEnabled ? 1 : .4;
         edit.CornerRadius = new(33);
         c.At(edit, 1638, (h - 66) / 2, 66, 66);
         var settings = Btn("Settings", () => Settings(0), "\uE713", 26, Card);
         settings.CornerRadius = new(33);
-        c.At(settings, 1718, (h - 66) / 2, 182, 66).IsEnabled = !editing;
+        c.At(settings, 1720, (h - 66) / 2, 182, 66);
     }
 
     void Relayout(bool animate = true)
@@ -226,6 +245,7 @@ internal sealed partial class MainWindow : Window
         var old = _boxes;
         _boxes = Layout.Arrange(Tiles, Listening);
         _compact = Listening && _prefs.Tiles[5].Enabled;
+        PlaceNotice(); _previewStop?.Show(Listening);
         Header();
         _empty?.Show(false);
         if (_boxes.Count == 0)
@@ -240,7 +260,7 @@ internal sealed partial class MainWindow : Window
             {
                 frame.Show(false); _panels[i].Children.Clear(); continue;
             }
-            frame.Show(true);
+            frame.Show(_draft == null);
             frame.IsHitTestVisible = _draft == null;
             frame.Background = Brush(i == 0 ? CaptionFace : i == 5 && _compact ? Bg : Card);
             _panels[i].Width = b.Width; _panels[i].Height = b.Height;

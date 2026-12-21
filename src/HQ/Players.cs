@@ -108,13 +108,13 @@ internal sealed partial class MainWindow
             range.Children.Add(Icon(i == 0 ? "\uE74A" : "\uE74B", small ? 14 : 17, Muted));
             range.Children.Add(Text($"{(i == 0 ? f.High : f.Low)}°", small ? 17 : 22, Muted));
         }
-        c.At(new Grid { Children = { range } }, w - 160, 12, 138, 40);
+        c.At(new Grid { Children = { range } }, w - 164, 13, 140, 40);
         double center = (y + 53) / 2, size = Math.Min(tall ? 222 : small ? 102 : 134, (y - 54) * 1.13);
         double degrees = Math.Min(tall ? 105 : small ? 60 : 76, y - 84);
         double sumHeight = Math.Min(y - 54, degrees + 30);
-        c.Label(f.Degrees + "°", 19, center - sumHeight / 2 - 5, w - size - 40, sumHeight - 22, degrees, Ink, true).Type(520, -70);
+        c.Label(f.Degrees + "°", 21, center - sumHeight / 2 - 5, w - size - 40, sumHeight - 22, degrees, Ink, true).Type(550, -35);
         c.Label(_weatherStale ? "Last forecast" : Forecast.Description(f.Code), 23, center + sumHeight / 2 - 30, w - size - 30,
-            30, small ? 18 : 22, Ink, true);
+            30, small || shortCard ? 18 : 22, Ink, true);
         c.At(Sky(f.Code, size), w - size - 22, center - size * 5 / 12, size, size * 5 / 6);
         var forecast = new Canvas { Width = w - 32, Height = bottom };
         var strip = c.At(Btn(_days ? "Show the next four hours" : "Show the next four days", () =>
@@ -125,36 +125,49 @@ internal sealed partial class MainWindow
         }, bg: Clear), 16, y, w - 32, bottom);
         strip.CornerRadius = new(18); strip.Content = forecast;
         AutomationProperties.SetHelpText(strip, "Forecast by Open-Meteo");
-        ToolTipService.SetToolTip(strip, "Forecast by Open-Meteo");
+        ToolTipService.SetToolTip(strip, _days ? "Switch to hours" : "Switch to days");
         forecast.At(Round(EdgeColor, 1), 8, 0, w - 48, 1);
         var items = _days ? f.Days : f.Hours;
         double unit = (w - 32) / 4;
+        // Pick one format for the entire strip. The longest temperature pair
+        // determines whether icons fit alongside the values at this width.
+        double iconWidth = unit >= 140 ? 44 : 32;
+        double valueSize = _days ? 17 : unit < 120 ? 18 : 21;
+        string Value(Outlook item) => item.Low == null ? $"{item.High}°" : $"{item.High}° {item.Low}°";
+        bool paired = items.All(item =>
+        {
+            var value = Text(Value(item), valueSize, Ink, true);
+            value.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return value.DesiredSize.Width + iconWidth + 14 <= unit;
+        });
         for (int i = 0; i < 4; i++)
         {
             var o = items[i]; double left = unit * i;
-            string degree = o.Low == null ? $"{o.High}°" : $"{o.High}° {o.Low}°";
-            double mid = bottom / 2;
-            forecast.Label(o.When, left, 8, unit, 26, small ? 15 : 19, Muted, true, TextAlignment.Center);
-            if (unit >= 131)
+            string degree = Value(o);
+            double mid = bottom / 2, step = Math.Min(32, (bottom - 6) / 4);
+            forecast.Label(o.When, left, paired ? mid - 48 : mid - 2 * step, unit, paired ? 26 : step, small ? 16 : 18, Muted, true, TextAlignment.Center);
+            if (paired)
             {
-                var pair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10,
+                var pair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                pair.Children.Add(Sky(o.Code, 44));
-                pair.Children.Add(Text(degree, _days ? 17 : 21, Ink, true));
-                forecast.At(new Grid { Children = { pair } }, left, mid - 24, unit, 48);
+                pair.Children.Add(Sky(o.Code, iconWidth));
+                pair.Children.Add(Text(degree, valueSize, Ink, true));
+                forecast.At(new Grid { Children = { pair } }, left, mid - 21, unit, 42);
             }
             else
             {
-                forecast.At(Sky(o.Code, 29), left + unit / 2 - 14, mid - 28, 29, 29);
-                forecast.Label(degree, left, mid + 1, unit, 26, small ? 14 : 18, Ink, true, TextAlignment.Center);
+                double icon = Math.Min(32, (step - 2) * 1.2);
+                forecast.At(Sky(o.Code, icon), left + (unit - icon) / 2, mid - step + 1, icon, icon * 5 / 6);
+                var value = Text(degree, small ? 16 : 18, Ink, true, TextAlignment.Center);
+                forecast.At(new Viewbox { Child = value, StretchDirection = StretchDirection.DownOnly }, left + 2, mid, unit - 4, step);
             }
             if (o.Rain >= 0)
             {
                 var rain = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                 rain.Children.Add(RainDrop());
-                rain.Children.Add(Text(o.Rain + "%", small ? 15 : 17, Blue).Type(540, -18));
-                forecast.At(new Grid { Children = { rain } }, left, bottom - 29, unit, 25);
+                rain.Children.Add(Text(o.Rain + "%", small ? 16 : 17, Blue).Type(550, -12));
+                forecast.At(new Grid { Children = { rain } }, left, paired ? mid + 23 : mid + step, unit, paired ? 26 : step);
             }
         }
     }
@@ -238,29 +251,35 @@ internal sealed partial class MainWindow
         var c = _panels[2]; c.Children.Clear(); _timeline = null; _seeking = false;
         if (!_boxes.TryGetValue(2, out var b)) return;
         double w = b.Width, h = b.Height;
-        c.At(Wave(true, Muted), 25, 22, 20, 22);
-        c.Label(_track == null ? "Now playing" : _track.Playing ? "Playing" : "Paused", 53, 13, w - 189, 40, 22, Muted, true);
+        double appWidth = w < 448 ? 111 : 164;
+        c.Heading(Mark.Playback, _track == null ? "Now playing" : _track.Playing ? "Playing" : "Paused", w, _track == null ? 24 : appWidth + 34);
         if (_track is not { } t)
         {
             c.At(Icon("\uEC4F", 59, Muted), w / 2 - 40, h / 2 - 55, 80, 78);
             c.Label("Play something on your PC", 12, h / 2 + 23, w - 24, 51, 22, Muted, false, TextAlignment.Center);
             return;
         }
-        double appWidth = w < 448 ? 111 : 180;
-        c.Label(t.App, w - appWidth - 25, 13, appWidth, 40, 19, Muted, false, TextAlignment.Right);
+        c.Label(t.App, w - appWidth - 24, 13, appWidth, 40, 19, Muted, false, TextAlignment.Right);
         bool tall = h >= 500, wide = w >= 570 && !tall, tight = !wide && h < 276;
-        double artSize = tall ? Math.Min(w * .35, 164) : wide ? Math.Min(h - 158, 108) : tight ? 62 : 76;
-        double y = wide ? (h - artSize) / 2 - 11 : tall ? Math.Min(100, h - 433) : 55;
-        var art = c.At(Round(Pad, 16), 25, y, artSize, artSize);
+        bool column = tall && w < 560;
+        double artSize = column ? Math.Clamp(h - 410, 90, 172) : tall ? 164 : wide ? Math.Min(h - 158, 108) : tight ? 62 : 76;
+        double y = column ? 64 : wide ? (h - artSize) / 2 - 11 : tall ? Math.Min(100, h - 433) : 55;
+        var art = c.At(Round(Pad, 16), column ? (w - artSize) / 2 : 24, y, artSize, artSize);
         var stack = new Grid { Children = { Landscape() } }; art.Child = stack;
         if (t.Art != null)
         {
             var image = new Image { Stretch = Stretch.UniformToFill }; stack.Children.Add(image); _ = Artwork(image, t.Art);
         }
-        double x = artSize + 42, end = wide ? w - 253 : w - 20;
-        c.Label(t.Title, x, y + artSize / 2 - 38, end - x, 44, tall ? 41 : wide ? 32 : 25, Ink, true).Type(620, -40);
-        c.Label(string.IsNullOrWhiteSpace(t.Artist) ? (t.Playing ? "Playing" : "Paused") : t.Artist, x, y + artSize / 2 + 4, end - x, 34, tall ? 27 : wide ? 22 : 17, Muted);
-        double mid = wide ? w - 135 : w / 2, ty = wide ? y + artSize / 2 : tall ? h - 204 : tight ? h - 96 : h - 53;
+        double x = column ? 24 : artSize + 40, end = wide ? w - 253 : w - 24;
+        double mid = wide ? w - 135 : w / 2, ty = wide ? y + artSize / 2 : column ? h - 176 : tall ? h - 204 : tight ? h - 96 : h - 53;
+        var align = column ? TextAlignment.Center : TextAlignment.Left;
+        var title = Text(t.Title, column ? 30 : tall ? 38 : wide ? 32 : 24, Ink, true, align);
+        if (column) { title.TextWrapping = TextWrapping.Wrap; title.MaxLines = 2; }
+        string artist = string.IsNullOrWhiteSpace(t.Artist) ? (t.Playing ? "Playing" : "Paused") : t.Artist;
+        var lines = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center,
+            Children = { title, Text(artist, column ? 21 : tall ? 26 : wide ? 22 : 18, Muted, false, align) } };
+        c.At(new Grid { Children = { lines } }, x, column ? y + artSize : y + artSize / 2 - 44,
+            end - x, column ? ty - 54 - y - artSize : 88);
         double delta = wide ? 81 : 93;
         void TransportButton(string name, int side, bool allowed, Transport action)
         {
@@ -274,13 +293,28 @@ internal sealed partial class MainWindow
         TransportButton("Previous", -1, t.Previous, Transport.Previous);
         TransportButton(t.Playing ? "Pause" : "Play", 0, t.Toggle, Transport.Toggle);
         TransportButton("Next", 1, t.Next, Transport.Next);
-        double trackY = wide ? h - 80 : tall ? h - 119 : tight ? h - 66 : (h - 276) * .5 + 128, width = w - 56;
+        double trackY = wide ? h - 80 : column ? h - 92 : tall ? h - 119 : tight ? h - 66 : (h - 276) * .5 + 128, width = w - 56;
+        if (t.Seek && t.Length > 0)
+        {
+            var seek = c.At(Btn("Seek forward five seconds", () => Step(5), bg: Clear, iconOnly: true), 28, trackY, width, 47);
+            AutomationProperties.SetHelpText(seek, "Use Left or Right to seek five seconds.");
+            void Step(int delta)
+            {
+                var now = t.Position + (t.Playing ? (DateTimeOffset.UtcNow - _trackUpdated).TotalSeconds : 0);
+                _ = SendMedia(Transport.Seek, Math.Clamp(now + delta, 0, t.Length));
+            }
+            seek.KeyDown += (_, e) =>
+            {
+                if (e.Key is not (VirtualKey.Left or VirtualKey.Right)) return;
+                Step(e.Key == VirtualKey.Left ? -5 : 5); e.Handled = true;
+            };
+        }
         var line = c.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 28, trackY, width, 47);
-        _timeline = line; line.At(Round(Dark ? "50535C" : "D3D7DD", 4), 0, 21, width, 5);
+        _timeline = line; line.At(Round(Dark ? "797F89" : "8C919B", 4), 0, 21, width, 5);
         _played = line.At(Round(Ink, 4), 0, 21, 0, 5);
         _thumb = line.At(new Ellipse { Fill = Brush(Ink) }, 0, 15.5, 16, 16); _thumb.Show(t.Seek);
-        _elapsed = c.Label("", 28, trackY + 36, 132, 29, 18, Muted);
-        c.Label(t.Length > 0 ? TimeLabel(t.Length) : "Live", w - 160, trackY + 36, 132, 29, 18, Muted, false, TextAlignment.Right);
+        _elapsed = c.Label("", 28, trackY + 36, 132, 29, 18, Muted).Tabular();
+        c.Label(t.Length > 0 ? TimeLabel(t.Length) : "Live", w - 160, trackY + 36, 132, 29, 18, Muted, false, TextAlignment.Right).Tabular();
         if (t.Seek)
         {
             double SeekAt(PointerRoutedEventArgs e) => Math.Clamp(e.GetCurrentPoint(line).Position.X / width, 0, 1) * t.Length;
@@ -306,6 +340,6 @@ internal sealed partial class MainWindow
     }
     async Task SendMedia(Transport action, double seconds = 0)
     {
-        try { await _media.Command(action, seconds); } catch { Notice("The player could not complete that action."); }
+        try { await _media.Command(action, seconds); } catch { CardNotice(2, "Player unavailable. Try again."); }
     }
 }

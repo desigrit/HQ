@@ -15,7 +15,11 @@ public sealed class CaptionBuffer
     public string[] Lines => _lines.Values.ToArray();
     public int Start()
     {
-        _lines.Clear(); _final.Clear(); Live = true; Expiry = null; Device = null; Status = "Preparing captions";
+        // A source change restarts the engine's line IDs while the same conversation continues.
+        var recent = Live ? _lines.Values.TakeLast(4).ToArray() : [];
+        _lines.Clear(); _final.Clear();
+        for (int i = 0; i < recent.Length; i++) _lines[i - recent.Length] = recent[i];
+        Live = true; Expiry = null; Device = null; Status = "Preparing captions";
         return ++Session;
     }
     public void Stop(DateTimeOffset now)

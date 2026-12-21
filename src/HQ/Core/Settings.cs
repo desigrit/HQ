@@ -74,6 +74,7 @@ public sealed record Place(string Name, double Latitude, double Longitude, strin
 public sealed record Tile
 {
     public bool Enabled { get; set; } = true;
+    public int Position { get; set; } = -1;
     public int Size { get; set; } = 1;
     public int W { get; set; }
     public int H { get; set; }

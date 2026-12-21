@@ -3,18 +3,18 @@ namespace HQ;
 // One optical size and baseline for all of the instrument headings.
 internal static class CardHeader
 {
-    public enum Mark { Bulb, Plug, Pin, Cloud }
+    public enum Mark { Bulb, Plug, Pin, Cloud, Performance, Playback }
 
     public static void Heading(this Canvas c, Mark mark, string title, double width, double reserve = 22)
     {
         bool narrow = width < 448;
-        bool city = mark is Mark.Pin;
-        double inset = mark == Mark.Plug ? 26 : 21;
-        double icon = city ? 20 : mark == Mark.Bulb ? 22 : 24;
-        double start = inset + icon + (city ? 5 : 8);
-        c.At(Symbol(mark), inset, 33 - icon / 2, icon, icon);
-        c.Label(title, start, 13, width - start - reserve, 40, city ? (narrow ? 17 : 22) : narrow ? 21 : 24,
-            city ? Muted : Ink, true).Type(mark == Mark.Bulb ? (ushort)620 : (ushort)600, city ? -18 : -40);
+        bool dynamicTitle = mark is Mark.Pin or Mark.Playback;
+        double inset = narrow ? 18 : 24;
+        double icon = narrow ? 20 : 22;
+        double start = inset + icon + 8;
+        c.At(mark == Mark.Playback ? Wave(true, Muted) : Symbol(mark), inset, 33 - icon / 2, icon, icon);
+        c.Label(title, start, 13, width - start - reserve, 40,
+            narrow ? 20 : dynamicTitle ? 22 : 24, dynamicTitle ? Muted : Ink, true).Type(600, -25);
     }
 
     public static Viewbox Symbol(Mark mark)
@@ -34,6 +34,9 @@ internal static class CardHeader
             drawing.At(new Ellipse { Stroke = Brush(Ink), StrokeThickness = 1.8 }, x, y, width, height);
         switch (mark)
         {
+            case Mark.Performance:
+                Move(1.5, 12); Line(6, 12); Line(9, 4); Line(14.5, 20); Line(18, 12); Line(22.5, 12);
+                break;
             case Mark.Plug:
                 Move(8.5, 2); Line(8.5, 7); Move(15.5, 2); Line(15.5, 7);
                 Move(5, 7); Line(19, 7); Line(19, 10.5); Curve(19, 15, 16.1, 18, 12, 18);
@@ -58,7 +61,7 @@ internal static class CardHeader
         }
         drawing.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
         {
-            Data = path, Stroke = Brush(Ink), StrokeThickness = 1.8,
+            Data = path, Stroke = Brush(mark == Mark.Pin ? Muted : Ink), StrokeThickness = 1.8,
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round
         });

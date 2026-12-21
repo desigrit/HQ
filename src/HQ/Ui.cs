@@ -35,7 +35,7 @@ internal static class Ui
     public static string SunnoPad => Dark ? "293D39" : "DEEFE9";
     public static string SunnoOn => Dark ? "10251F" : "FFFFFF";
     public static string EdgeColor => Dark ? "454954" : "C8CDD5";
-    public static string MemoryColor => Dark ? "FFD06B" : "A36100";
+    public static string MemoryColor => Dark ? "FFD06B" : "874D00";
 
     public static TextBlock Type(this TextBlock text, ushort weight, int tracking)
     {
@@ -104,7 +104,7 @@ internal static class Ui
             Foreground = Brush(color ?? Ink),
             FontWeight = strong ? FontWeights.SemiBold : new() { Weight = 500 },
             FontFamily = new FontFamily("Segoe UI Variable, Segoe UI"),
-            CharacterSpacing = strong ? -35 : -18,
+            CharacterSpacing = strong ? -25 : -12,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = align,
             VerticalAlignment = VerticalAlignment.Center,
@@ -114,6 +114,11 @@ internal static class Ui
     {
         var label = Text(value, size, color, strong, align);
         panel.At(new Grid { Children = { label } }, x, y, w, h); return label;
+    }
+    public static TextBlock Tabular(this TextBlock text)
+    {
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+        return text;
     }
     public static FontIcon Icon(string glyph, double size, string? color = null) => new()
     {
@@ -185,17 +190,17 @@ internal static class Ui
         Storyboard.SetTarget(a, obj); Storyboard.SetTargetProperty(a, property);
         new Storyboard { Children = { a } }.Begin();
     }
-    public static void Move(FrameworkElement element, Box before, Box after)
+    public static void Move(FrameworkElement element, Box before, Box after, int duration = 260)
     {
         element.Place(after.X, after.Y, after.Width, after.Height);
         var tx = new CompositeTransform(); element.RenderTransform = tx;
         if (before == after) return;
         if (before.Area > 0)
         {
-            Animate(tx, "TranslateX", before.X - after.X, 0);
-            Animate(tx, "TranslateY", before.Y - after.Y, 0);
-            Animate(tx, "ScaleX", (double)before.Width / after.Width, 1);
-            Animate(tx, "ScaleY", (double)before.Height / after.Height, 1);
+            Animate(tx, "TranslateX", before.X - after.X, 0, duration);
+            Animate(tx, "TranslateY", before.Y - after.Y, 0, duration);
+            Animate(tx, "ScaleX", (double)before.Width / after.Width, 1, duration);
+            Animate(tx, "ScaleY", (double)before.Height / after.Height, 1, duration);
         }
         else Animate(element, "Opacity", 0, 1, 200);
     }
