@@ -25,57 +25,133 @@ internal sealed partial class MainWindow
     {
         if (_metrics.Count > 0 && _metrics[^1].Adapter != m.Adapter)
             for (int i = 0; i < _metrics.Count; i++) _metrics[i] = _metrics[i] with { Gpu = double.NaN, Vram = double.NaN };
-        if (DateTimeOffset.UtcNow - _lastMetrics > TimeSpan.FromSeconds(4)) _metrics.Clear();
-        _lastMetrics = DateTimeOffset.UtcNow;
-        _metrics.Add(m); if (_metrics.Count > 32) _metrics.RemoveAt(0);
+        if (m.At - _lastMetrics > TimeSpan.FromSeconds(4) || m.At < _lastMetrics) _metrics.Clear();
+        _lastMetrics = m.At;
+        _metrics.Add(m);
+        _metrics.RemoveAll(s => m.At - s.At > TimeSpan.FromSeconds(62));
         UpdateMeters(true);
     }
+
     void MetersTile()
     {
         var c = _panels[5]; c.Children.Clear(); Array.Clear(_plots); Array.Clear(_numbers); _rateUnit = null;
         if (!_boxes.TryGetValue(5, out var b)) return;
+        if (_compact) MeterStrip(c, b);
+        else SharedTimeline(c, b);
+        UpdateMeters(false);
+    }
+
+    static void TraceKey(Canvas c, double x, double mid, double width, string color, bool dashed)
+    {
+        if (!dashed) c.At(Round(color, 1.5), x, mid - 1.5, width, 3);
+        else for (int k = 0; k < 4; k++)
+                c.At(Round(color, .8), x + k * (width + 2) / 4, mid - 1.5, (width - 6) / 4, 3);
+    }
+
+    void SharedTimeline(Canvas c, Box b)
+    {
+        int seconds = _prefs.MeterSeconds;
+        c.Heading(Mark.Performance, Layout.Titles[5], b.Width, 112);
+        var time = c.At(Btn(seconds + " s", () =>
+        {
+            _prefs.MeterSeconds = 90 - seconds; Save(); MetersTile();
+            var next = _panels[5].Children.OfType<Button>().First();
+            if (Motion) Bounce(next);
+            if (FocusManager.GetFocusedElement(_root.XamlRoot) == null) next.Focus(FocusState.Programmatic);
+        }, "\uE81C", 18, Clear, Muted), b.Width - 106, 7, 94, 52);
+        time.Named($"Show {90 - seconds} seconds of history");
+        ToolTipService.SetToolTip(time, $"Last {seconds} seconds. Tap for {90 - seconds} seconds.");
+        bool narrow = b.Width < 445;
+        double margin = narrow ? 18 : 24, width = b.Width - 2 * margin;
+        bool net = _prefs.Meters[2];
+        int[] series = _prefs.Meters[0] ? _prefs.Meters[1] ? [0, 1, 2] : [0] : _prefs.Meters[1] ? [1, 2] : [];
+        double bottom = b.Height - 18;
+        if (series.Length > 0)
+        {
+            double y = 58, legend = narrow ? 54 : 39;
+            string[] titles = ["CPU", "GPU", "VRAM"];
+            string[] colors = [Teal, Purple, MemoryColor];
+            double cell = width / series.Length;
+            for (int n = 0; n < series.Length; n++)
+            {
+                int id = series[n];
+                double size = narrow ? 15 : b.Width < 525 ? 16 : 18;
+                double number = narrow ? 22 : b.Width < 525 ? 21 : 26;
+                double mark = narrow ? 14 : 17;
+                double title = id == 2 ? size * 2.89 : size * 2.16;
+                double span = (id == 2 ? 2.93 : 2.55) * number;
+                double offset = mark + 7 + title + 5;
+                bool stacked = narrow;
+                double used = stacked ? Math.Max(span, offset - 7) : offset + span;
+                double left = margin + n * cell + (series.Length == 1 ? 0 : (cell - used) * n / (series.Length - 1));
+                double lineH = stacked ? 22 : legend;
+                TraceKey(c, left, y + lineH / 2 + 1, mark, colors[id], id == 2);
+                c.Label(titles[id], left + mark + 7, y, title + 3, lineH, size, colors[id], true);
+                _numbers[id] = c.Label("...", left + (stacked ? 0 : offset), y + (stacked ? 22 : 0), span,
+                    stacked ? 30 : legend, number, Ink, true).Tabular();
+            }
+            double split = net ? bottom - Math.Clamp(b.Height * .225, narrow ? 64 : 54, 100) : bottom;
+            double plotY = y + legend + 5;
+            // CPU and GPU share a single percentage axis. Memory is plotted as a fraction of installed VRAM.
+            _plots[0] = c.At(new Canvas(), margin, plotY, width, split - plotY - 8);
+            _plots[0]!.Named("Processor and video memory history");
+            if (!net) return;
+            c.At(Round(EdgeColor, 0), margin, split, width, 1);
+            Network(c, margin, split + 8, width, bottom - split - 8, false);
+        }
+        else Network(c, margin, 62, width, bottom - 62, true);
+    }
+
+    void Network(Canvas c, double x, double y, double w, double h, bool alone)
+    {
+        bool mini = w < 452;
+        double name = mini ? 63 : 84, size = mini ? 15 : 19, cell = mini ? 63 : 83;
+        double unit = mini ? 40 : 49, right = x + w - unit;
+        bool stacked = alone || w < 380;
+        double row = alone ? 44 : stacked ? 23 : h;
+        c.Label("Network", x, y, name + 2, row, mini ? 15 : 18, Muted, true);
+        _rateUnit = c.Label("Mbps", right, y, unit, row, mini ? 14 : 17, Muted, false, TextAlignment.Right);
+        for (int k = 0; k < 2; k++)
+        {
+            string color = k == 0 ? Blue : Orange;
+            double at = right - cell * (2 - k);
+            c.At(Icon(k == 0 ? "\uE74B" : "\uE74A", size - 1, color), at, y, size, row);
+            _numbers[3 + k] = c.Label("...", at + size + 2, y, cell - size - 2, row, size, color, true).Tabular();
+        }
+        _plots[2] = stacked ? c.At(new Canvas(), x, y + row + 4, w, h - row - 4)
+            : c.At(new Canvas(), x + name + 10, y + 4, w - unit - 2 * cell - name - 19, h - 8);
+        _plots[2]!.Named("Network history");
+    }
+
+    void MeterStrip(Canvas c, Box b)
+    {
         int count = _prefs.Meters.Count(x => x);
-        double margin = _compact ? 0 : b.Width < 448 ? 18 : 24;
-        double top = _compact ? 0 : 56;
-        if (!_compact) c.Heading(Mark.Performance, Layout.Titles[5], b.Width);
         const int gap = 12;
-        double slot = _compact ? (b.Width - gap * (count - 1)) / (double)count : b.Width - 2 * margin;
-        double h = _compact ? Math.Min(82, b.Height - 6) : (b.Height - top - 18) / count;
+        double slot = (b.Width - gap * (count - 1)) / (double)count;
+        double h = Math.Min(82, b.Height - 6);
         int idx = 0;
         for (int i = 0; i < 3; i++)
         {
             if (!_prefs.Meters[i]) continue;
-            double x = _compact ? idx * (slot + gap) : margin;
-            double y = _compact ? (b.Height - h) / 2 : top + idx * h;
+            double x = idx * (slot + gap), y = (b.Height - h) / 2;
             bool mini = slot < 408;
-            double inset = _compact ? mini ? 12 : 17 : 0;
+            double inset = mini ? 12 : 17;
             double w = slot - 2 * inset;
-            if (_compact) c.At(Round(Card, 22), x, y, slot, h);
+            c.At(Round(Card, 22), x, y, slot, h);
             var line = c.At(new Canvas(), x + inset, y, w, h);
             line.Named(i == 0 ? "CPU history" : i == 1 ? "GPU and VRAM history" : "Network history");
-            double legend = mini ? 142 : _compact ? 164 : 180;
-            if (idx > 0 && !_compact) line.At(Round(EdgeColor, 0), 0, 0, w, 1);
+            double legend = mini ? 142 : 164;
             double mark = mini ? 16 : 20;
             double labelX = mark + (mini ? 6 : 9);
-            void Key(double mid, string color, bool dashed)
-            {
-                if (!dashed) line.At(Round(color, 1.5), 0, mid - 1.5, mark, 3);
-                else for (int k = 0; k < 4; k++)
-                    line.At(Round(color, .8), k * (mark + 2) / 4, mid - 1.5, (mark - 6) / 4, 3);
-            }
             if (i == 0)
             {
-                if (_compact)
-                {
-                    double icon = mini ? 21 : 25;
-                    line.At(Art(new MotionArt.SystemMeter { Color_FFFFFF = Brush(Teal).Color }, icon, icon),
-                        0, (h - icon) / 2, icon, icon);
-                    labelX = icon + 7;
-                }
-                else Key(h / 2, Teal, false);
+                double icon = mini ? 21 : 25;
+                line.At(Art(new MotionArt.SystemMeter { Color_FFFFFF = Brush(Teal).Color }, icon, icon),
+                    0, (h - icon) / 2, icon, icon);
+                labelX = icon + 7;
                 line.Label("CPU", labelX, 0, 52, h, mini ? 17 : 20, Teal, true);
                 _numbers[0] = line.Label("...", labelX + 44, 0, legend - labelX - 44, h,
-                    mini ? 21 : _compact ? 25 : 27, Ink, true, TextAlignment.Right).Tabular();
+                    mini ? 21 : 25, Ink, true, TextAlignment.Right).Tabular();
             }
             else if (i == 1)
             {
@@ -84,10 +160,10 @@ internal sealed partial class MainWindow
                 {
                     double mid = h / 2 + (j == 0 ? -step : step) / 2;
                     string color = j == 0 ? Purple : MemoryColor;
-                    Key(mid, color, j == 1);
+                    TraceKey(line, 0, mid, mark, color, j == 1);
                     line.Label(j == 0 ? "GPU" : "VRAM", labelX, mid - 16, mini ? 58 : 68,
                         32, mini ? 17 : 20, color, true);
-                    _numbers[1 + j] = line.Label("...", legend - (mini ? 57 : 68), mid - 16, mini ? 57 : 68, 32,
+                    _numbers[1 + j] = line.Label("...", legend - (mini ? 62 : 72), mid - 16, mini ? 62 : 72, 32,
                         mini ? 18 : 21, Ink, true, TextAlignment.Right).Tabular();
                 }
             }
@@ -104,12 +180,10 @@ internal sealed partial class MainWindow
                     _numbers[3 + j] = line.Label("...", at + arrow + 3, h / 2 - 2, cell - arrow - 3, 31, mini ? 17 : 20, color, true).Tabular();
                 }
             }
-            double chartH = Math.Min(h * (_compact ? .71 : .8), 132);
-            double chartX = legend + (mini ? 12 : 16);
+            double chartH = h * .71, chartX = legend + (mini ? 12 : 16);
             _plots[i] = line.At(new Canvas(), chartX, (h - chartH) / 2, w - chartX, chartH);
             idx++;
         }
-        UpdateMeters(false);
     }
     void UpdateMeters(bool animate)
     {
@@ -118,25 +192,32 @@ internal sealed partial class MainWindow
         bool gigabit = m.Down >= 1000 || m.Up >= 1000;
         if (_rateUnit != null) _rateUnit.Text = gigabit ? "Gbps" : "Mbps";
         double divisor = gigabit ? 1000 : 1;
-        string[] values = [Percent(m.Cpu), Percent(m.Gpu), Percent(m.Vram), Rate(m.Down / divisor), Rate(m.Up / divisor)];
+        string[] values = [Percent(m.Cpu), Percent(m.Gpu), m.MemoryLabel, Rate(m.Down / divisor), Rate(m.Up / divisor)];
         for (int i = 0; i < 5; i++) if (_numbers[i] != null) _numbers[i]!.Text = values[i];
-        var speed = Math.Max(1, _metrics.SelectMany(v => new[] { v.Down, v.Up }).Where(double.IsFinite).DefaultIfEmpty(0).Max() * 1.12);
+        var visible = _metrics.Where(s => (m.At - s.At).TotalSeconds <= _prefs.MeterSeconds + 1).ToArray();
+        var speed = Math.Max(1, visible.SelectMany(v => new[] { v.Down, v.Up }).Where(double.IsFinite).DefaultIfEmpty(0).Max() * 1.12);
         for (int i = 0; i < 3; i++)
         {
             if (_plots[i] is not { } plot) continue;
-            double step = plot.Width / 27;
+            double step = plot.Width / _prefs.MeterSeconds;
             plot.Clip = new RectangleGeometry { Rect = new Rect(0, 0, plot.Width, plot.Height) };
             plot.Children.Clear();
             var moving = plot.At(new Canvas(), 0, 0, plot.Width + step, plot.Height);
-            void Line(Func<Metrics, double> value, string color, bool dash = false)
+            void Line(Func<Metrics, double> value, string color, bool dash = false, bool shade = true)
             {
-                var points = _metrics.Select((sample, n) => new Point(plot.Width + step * (n - _metrics.Count + 2),
-                    plot.Height - 3 - value(sample) / (i == 2 ? speed : 100) * (plot.Height - 6)));
-                Draw(moving, points, color, dash, true);
+                var points = visible.Select(sample => new Point(plot.Width - 3 + step * (1 - (m.At - sample.At).TotalSeconds),
+                    plot.Height - 3 - value(sample) / (i == 2 ? speed : 100) * (plot.Height - 6))).ToArray();
+                Draw(moving, points, color, dash, true, shade);
+                if (points.Length > 0 && double.IsFinite(points[^1].Y))
+                    moving.At(Round(color, 3), points[^1].X - 2.5, points[^1].Y - 2.5, 5, 5);
             }
-            if (i == 0) Line(x => x.Cpu, Teal);
-            if (i == 1) { Line(x => x.Gpu, Purple); Line(x => x.Vram, MemoryColor, true); }
-            if (i == 2) { Line(x => x.Down, Blue); Line(x => x.Up, Orange); }
+            if (i == 0 && _prefs.Meters[0]) Line(x => x.Cpu, Teal);
+            if (_prefs.Meters[1] && i == (_compact ? 1 : 0))
+            {
+                Line(x => x.Gpu, Purple, shade: _compact || !_prefs.Meters[0]);
+                Line(x => x.MemoryLoad, MemoryColor, true);
+            }
+            if (i == 2) { Line(x => x.Down, Blue); Line(x => x.Up, Orange, shade: false); }
             var visual = ElementCompositionPreview.GetElementVisual(moving);
             if (Motion && animate && _metrics.Count > 1)
             {
@@ -150,7 +231,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    static void Draw(Canvas plot, IEnumerable<Point> points, string color, bool dash = false, bool curve = false)
+    static void Draw(Canvas plot, IEnumerable<Point> points, string color, bool dash = false, bool curve = false, bool shade = true)
     {
         var geometry = new PathGeometry(); var area = new PathGeometry();
         PathFigure? edge = null, fill = null; Point last = default;
@@ -178,7 +259,7 @@ internal sealed partial class MainWindow
             last = p;
         }
         End();
-        if (!dash)
+        if (!dash && shade)
         {
             var wash = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
             wash.GradientStops.Add(new GradientStop { Color = Brush("23" + color).Color, Offset = 0 });

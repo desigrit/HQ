@@ -3,7 +3,7 @@ namespace HQ;
 // One optical size and baseline for all of the instrument headings.
 internal static class CardHeader
 {
-    public enum Mark { Bulb, Plug, Pin, Cloud, Performance, Playback }
+    public enum Mark { Bulb, Plug, Pin, Cloud, Performance, Playback, Branch }
 
     public static void Heading(this Canvas c, Mark mark, string title, double width, double reserve = 22)
     {
@@ -37,6 +37,11 @@ internal static class CardHeader
             drawing.At(new Ellipse { Stroke = Brush(Muted), StrokeThickness = 1.8 }, x, y, width, height);
         switch (mark)
         {
+            case Mark.Branch:
+                Oval(3,1,6,6); Oval(3,17,6,6); Oval(15,3,6,6);
+                Move(6,7); Line(6,17);
+                Move(18,9); Curve(18,14,6,11,6,17);
+                break;
             case Mark.Plug:
                 Move(8.5, 2); Line(8.5, 7); Move(15.5, 2); Line(15.5, 7);
                 Move(5, 7); Line(19, 7); Line(19, 10.5); Curve(19, 15, 16.1, 18, 12, 18);

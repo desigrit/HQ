@@ -8,6 +8,16 @@ if (args.Contains("--speech-lifetime"))
     return;
 }
 
+if (args.Contains("--github-read"))
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+    var result = await new GitHub().Read("desigrit/HQ", timeout.Token);
+    if (result.User.Calendar.Length < 350 || result.Runs.Length == 0 || result.Partial)
+        throw new InvalidDataException("Incomplete GitHub data");
+    Console.WriteLine($"Verified {result.User.Calendar.Length} calendar days and {result.Runs.Length} build results.");
+    return;
+}
+
 int checks = 0;
 void Assert(bool valid, string label)
 {
@@ -16,16 +26,16 @@ void Assert(bool valid, string label)
 }
 static JsonElement Parse(string data) => JsonSerializer.Deserialize<JsonElement>(data);
 var random = new Random(42);
-for (int mask = 0; mask < 64; mask++)
+for (int mask = 0; mask < (1 << Layout.Count); mask++)
     for (int shape = 0; shape < 50; shape++)
     {
         var tiles = new Preferences().Tiles;
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < Layout.Count; i++)
         {
             tiles[i].Size = random.Next(3);
             if (shape > 20 && random.Next(2) == 0) Layout.Resize(tiles, i, false, random.Next(345, 1400));
         }
-        for (int i = 0; i < 6; i++) tiles[i].Enabled = (mask & 1 << i) != 0;
+        for (int i = 0; i < Layout.Count; i++) tiles[i].Enabled = (mask & 1 << i) != 0;
         if (shape > 35 && mask != 0)
             Layout.Resize(tiles, Array.FindIndex(tiles, t => t.Enabled), true, random.Next(274, 331));
         foreach (bool live in new[] { false, true })
@@ -40,6 +50,23 @@ for (int mask = 0; mask < 64; mask++)
         }
     }
 var prefs = new Preferences();
+var meter = new Metrics(43,29,7.5,4,1,"example");
+Assert(meter.MemoryLabel == "7.5 G" && meter.MemoryLoad == 15.625, "48 G memory scale");
+Assert((meter with { Vram = 48 }).MemoryLoad == 100 && (meter with { Vram = double.NaN }).MemoryLabel == "N/A", "memory extremes");
+Assert((meter with { Vram = 6, Capacity = 12 }).MemoryLoad == 50, "use installed memory capacity");
+Assert(Peripherals.Percent((byte)0)==0 && Peripherals.Percent((uint)99)==99 && Peripherals.Percent(255)==null
+    && Peripherals.Percent(null)==null, "missing battery levels are distinct from zero");
+var charges = Peripherals.Unique([new("mouse","Mouse",82),new("head","Headset",17),new("Mouse","Mouse",82),new("pad","Pad",255)]);
+Assert(charges.Length==2 && charges[0].Level==17, "deduplicate and sort charges");
+const string renderId = "{0.0.0.00000000}.{e0000000-abcd-4000-8000-123456789abc}";
+Assert(Peripherals.EndpointId(@"\\?\SWD#MMDEVAPI#"+renderId+"#other")==renderId, "playback ID extraction");
+Assert(GitHub.Valid("desigrit/HQ") && !GitHub.Valid("../example") && !GitHub.Valid("owner/..")
+    && !GitHub.Valid("owner/repo?bad=true") && !GitHub.Valid("o/r/p"), "repository input");
+var account=GitHub.ParseAccount("""{"data":{"viewer":{"login":"dev","repositories":{"nodes":[{"nameWithOwner":"dev/HQ"}]},"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"date":"2026-12-21","contributionCount":11}]}]}}}}}""");
+Assert(account.Calendar.Single().Count == 11 && account.Repositories.Single()=="dev/HQ", "GitHub contribution calendar");
+var runs=GitHub.ParseRuns("dev/HQ","""{"workflow_runs":[{"id":34,"name":"Build","created_at":"2026-12-21T10:00:00Z","status":"completed","conclusion":"success","head_branch":"main"},{"id":33,"name":"Build","created_at":"2026-12-21T09:20:00Z","status":"in_progress","conclusion":null,"head_branch":"test"}]}""");
+var latest=GitHub.Latest(runs.Concat(runs));
+Assert(latest.Length==2 && latest[0].Active && latest[1].Label=="Passed" && latest[1].Link.AbsoluteUri=="https://github.com/dev/HQ/actions/runs/34", "active run priority and links");
 Assert(Layout.Time(new DateTime(2026, 12, 21, 3, 3, 0)) == "3:03 AM" &&
     Layout.Time(new DateTime(2026, 12, 21, 15, 3, 0)) == "3:03 PM" &&
     Layout.Time(new DateTime(2026, 12, 21, 12, 0, 0)) == "12:00 PM" &&
@@ -82,6 +109,14 @@ prefs.ModelApproved = true;
 Assert(prefs.CanUseModel("base") && !prefs.CanUseModel("large-v3"), "v1 approval only covers Base");
 prefs.ApprovedModels.Add("small");
 Assert(prefs.CanUseModel("small") && !prefs.CanUseModel("medium"), "separate model permission");
+var full = Layout.Arrange(prefs.Tiles);
+Assert(full.Count == 7 && full[6].Width >= 345 && full[5].Height >= 244, "seven-card layout");
+var legacy = new Preferences { Tiles = prefs.Tiles[..6].Select((t,i) => t with {Position=5-i}).ToArray(), Source = 2, Theme = ThemeMode.Dark };
+legacy.Tiles[5].W = 740; legacy.Tiles[5].SetW = 63;
+Preferences.Normalize(legacy);
+Assert(legacy.Tiles.Length == 7 && Layout.Order(legacy.Tiles).SequenceEqual(new[] {5,4,3,2,1,0,6}) &&
+    legacy.Tiles[5].W == 740 && legacy.Tiles[6].Enabled && legacy.Theme == ThemeMode.Dark && legacy.Source == 2, "v1.4 settings upgrade");
+prefs.Tiles[6].Enabled = false;
 var grid = Layout.Arrange(prefs.Tiles);
 Assert(grid.Count == 6 && grid.Values.All(b => b.Width is 617 or 618 && b.Height == 302), "default");
 Layout.Resize(prefs.Tiles, 5, false, 744);
@@ -96,6 +131,7 @@ Assert(!prefs.Tiles[5].Manual && Layout.Arrange(prefs.Tiles).SequenceEqual(grid)
 
 // Changing the height of a tile should never change the height of a sibling in its row.
 var independent = new Preferences().Tiles;
+independent[6].Enabled = false;
 Layout.Resize(independent, 1, true, 350);
 var taller = Layout.Arrange(independent);
 Assert(taller[1].Height == 350 && taller[4].Height == 254 && taller[4].Y == 450, "one divider moves");
@@ -117,10 +153,10 @@ Assert(Layout.Arrange(restored)[1] == grid[1] && Layout.Arrange(restored)[3] == 
 Layout.Resize(independent, 4, true, 310);
 Assert(Layout.Arrange(independent)[1].Height == 294 && Layout.Arrange(independent)[4].Height == 310, "reverse drag takes precedence");
 
-for (int mask = 1; mask < 64; mask++)
+for (int mask = 1; mask < (1 << Layout.Count); mask++)
 {
     var tiles = new Preferences().Tiles;
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < Layout.Count; i++)
     {
         tiles[i].Enabled = (mask & 1 << i) != 0;
         tiles[i].Size = random.Next(3);
@@ -152,7 +188,7 @@ for (int mask = 1; mask < 64; mask++)
 
 int[] ReadingOrder(Dictionary<int, Box> layout) => layout.OrderBy(pair => pair.Value.Y != 84)
     .ThenBy(pair => pair.Value.X).Select(pair => pair.Key).ToArray();
-for (int mask = 1; mask < 64; mask++)
+for (int mask = 1; mask < (1 << Layout.Count); mask++)
 {
     var initial = new Preferences().Tiles;
     for (int i = 0; i < initial.Length; i++)
@@ -180,7 +216,7 @@ for (int mask = 1; mask < 64; mask++)
         var swapped = Layout.Arrange(tiles);
         Assert(ReadingOrder(swapped).SequenceEqual(expected), "only the requested cards change reading order");
         Assert(tiles.Select(t => t with { Position = -1 }).SequenceEqual(initial), "swap preserves each card's settings");
-        Assert(tiles.Select(t => t.Position).Order().SequenceEqual(Enumerable.Range(0, 6)), "unique order including hidden cards");
+        Assert(tiles.Select(t => t.Position).Order().SequenceEqual(Enumerable.Range(0, Layout.Count)), "unique order including hidden cards");
         var live = Layout.Arrange(tiles, true);
         if (tiles[0].Enabled)
         {
@@ -206,6 +242,7 @@ for (int mask = 1; mask < 64; mask++)
     }
 }
 var duplicate = new Preferences().Tiles;
+duplicate[6].Enabled = false;
 foreach (var tile in duplicate) tile.Position = 2;
 Assert(Layout.Arrange(duplicate).SequenceEqual(grid) && Layout.Swap(duplicate, 0, 5) && Layout.Order(duplicate)[0] == 5, "heal invalid saved positions");
 var c = new CaptionBuffer();
@@ -261,18 +298,20 @@ var weather = Forecast.Parse("""{"current":{"temperature_2m":12.1,"time":"2026-1
 Assert(weather.Hours[0].High == 9 && weather.Days[0].High == 14 && weather.Hours.Length == 4 && weather.Days.Length == 4, "forecast past midnight");
 string[] players = ["A", "B"];
 Assert(Media.Choose(players, "A", null, x => x == "B") == "B" && Media.Choose(players, "B", "A", _ => true) == "B" && Media.Choose(players, null, "B", _ => false) == "B", "player precedence");
-Console.WriteLine($"Passed {checks} checks, including 6,400 layout combinations.");
+Console.WriteLine($"Passed {checks} checks, including 12,800 layout combinations.");
 if (args.Contains("--ci-sensors") && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
 {
     string secret = Guid.NewGuid().ToString("N");
     string saved = Preferences.Protect(secret);
     Assert(saved != secret && Preferences.Reveal(saved) == secret, "Windows credential protection");
-    var roundTrip = new Preferences { Source = 2, Pins = ["lights/1"], HueKey = saved, Model = "small", ApprovedModels = ["small"] };
+    var roundTrip = new Preferences { Source = 2, Pins = ["lights/1"], HueKey = saved, Model = "small", ApprovedModels = ["small"],
+        MeterSeconds=60, GitHubRepo="dev/HQ" };
     Layout.Resize(roundTrip.Tiles, 4, false, 708);
     Layout.Resize(roundTrip.Tiles, 0, true, 352);
     Layout.Resize(roundTrip.Tiles, 2, true, 270);
     roundTrip.Save();
     var loaded = Preferences.Read();
+    Assert(loaded.MeterSeconds==60 && loaded.GitHubRepo=="dev/HQ", "meter window and pinned repository persist");
     Assert(Layout.Arrange(loaded.Tiles).SequenceEqual(Layout.Arrange(roundTrip.Tiles)), "individual dimensions on disk");
     Assert(loaded.Model == "small" && loaded.CanUseModel("small") && !loaded.CanUseModel("medium"), "model selection and approval survive restart");
     Assert(loaded.Tiles[4].Manual && Layout.Arrange(loaded.Tiles)[4].Width == 708
@@ -286,4 +325,10 @@ if (args.Contains("--ci-sensors") && Environment.GetEnvironmentVariable("GITHUB_
     var reading = monitor.Read();
     Assert(reading.Cpu is >= 0 and <= 100, "system measurement");
     Console.WriteLine(reading);
+    var peripherals = await Peripherals.Batteries().WaitAsync(TimeSpan.FromSeconds(15));
+    Assert(peripherals.All(d => d.Level is >= 0 and <= 100), "Windows battery queries");
+    var speakers = await Peripherals.Outputs().WaitAsync(TimeSpan.FromSeconds(15));
+    foreach (var endpoint in speakers)
+        Assert(Peripherals.EndpointId(endpoint.Id).StartsWith("{0.0.0."), "Windows playback endpoint");
+    Console.WriteLine($"Windows reported {peripherals.Length} batteries and {speakers.Length} playback endpoints.");
 }

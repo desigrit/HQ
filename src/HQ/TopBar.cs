@@ -14,6 +14,7 @@ internal sealed partial class MainWindow
     {
         var p = e.GetCurrentPoint(_board).Position;
         _lastTouch = e.GetCurrentPoint(_stage).Position;
+        if (_quickPanel != null && !InsideQuickPanel(p)) CloseQuickPanel();
         if (_dimming && (p.X < _dimRight - 66 - Layout.DimmerExpansion || p.X > _dimRight ||
             p.Y < _dimY || p.Y > _dimY + 66)) SetDimmer(false);
         if (CancelOnBackground(p)) e.Handled = true;
@@ -115,8 +116,11 @@ internal sealed partial class MainWindow
             if (open) Animate(tray, "Opacity", 0, 1, 230);
             if (sun.Content is AnimatedVisualPlayer art) _ = art.PlayAsync(0, 1, false);
         }
+        _quickControls?.Show(!_compact || !open);
+        PositionQuick();
         if (_compact)
         {
+            shift = open ? Layout.DimmerExpansion - Layout.StripControls : Layout.StripControls - Layout.DimmerExpansion;
             var b = _boxes[5];
             var resized = _boxes[5] = b with { Width = b.Width - shift };
             if (Motion) Move(_frames[5], b, resized, 265);
