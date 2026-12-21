@@ -234,7 +234,8 @@ internal sealed partial class MainWindow
         }
     }
 
-    static void Draw(Canvas plot, IEnumerable<Point> points, string color, bool dash = false, bool curve = false, bool shade = true, PowerInk? power = null)
+    static void Draw(Canvas plot, IEnumerable<Point> points, string color, bool dash = false, bool curve = false, bool shade = true,
+        LinearGradientBrush? stroke = null, LinearGradientBrush? wash = null)
     {
         var geometry = new PathGeometry(); var area = new PathGeometry();
         PathFigure? edge = null, fill = null; Point last = default;
@@ -264,9 +265,9 @@ internal sealed partial class MainWindow
         End();
         if (!dash && shade)
         {
-            var wash = power?.Wash ?? new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
-            if (power == null)
+            if (wash == null)
             {
+                wash = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
                 wash.GradientStops.Add(new GradientStop { Color = Brush("23" + color).Color, Offset = 0 });
                 wash.GradientStops.Add(new GradientStop { Color = Brush("02" + color).Color, Offset = 1 });
             }
@@ -275,7 +276,7 @@ internal sealed partial class MainWindow
         var line = new Microsoft.UI.Xaml.Shapes.Path
         {
             Data = geometry,
-            Stroke = power == null ? Brush(color) : power.Line,
+            Stroke = stroke == null ? Brush(color) : stroke,
             StrokeThickness = dash ? 1.5 : curve ? 1.8 : 2,
             StrokeLineJoin = PenLineJoin.Round,
             StrokeStartLineCap = PenLineCap.Round,
@@ -338,10 +339,12 @@ internal sealed partial class MainWindow
             return;
         }
         double top = h > 400 ? 184 : 118;
-        var reading = c.Label("", 24, 52, w - 48, h > 400 ? 143 : 77, h > 400 ? Math.Min(108, (w - 116) / 3.5) : w < 430 ? 56 : 68, Ink, true).Type(600, -35).Tabular();
+        double size = h > 400 ? Math.Min(108, (w - 116) / 3.5) : w < 430 ? 56 : 70;
+        var reading = c.Label("", 22, 51, w - 46, h > 400 ? 143 : 77, size, Ink, true).Type(600, -7).Tabular();
         _watt = new Microsoft.UI.Xaml.Documents.Run { Text = "..." };
         reading.Inlines.Add(_watt);
-        reading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  W", FontSize = h > 400 ? 49 : 30, FontWeight = new() { Weight = 500 }, CharacterSpacing = -40, Foreground = Brush(Muted) });
+        reading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "\u2004W", FontSize = Math.Min(49, size / 2),
+            FontWeight = new() { Weight = 500 }, CharacterSpacing = -22, Foreground = Brush(Muted) });
         _readingTime = c.Label("", w - 142, 13, 118, 40, 18, Muted, false, TextAlignment.Right);
         _powerLive = c.At(new Ellipse { Fill = Brush(Accent) }, w - 71, 30, 8, 8);
         var history = c.At(Btn("Power history", End, bg: Clear, iconOnly: true), 24, top, w - 48, h - top - 48);
@@ -351,8 +354,9 @@ internal sealed partial class MainWindow
         ToolTipService.SetToolTip(_powerPlot, "Drag to inspect a reading");
         _cursor = c.At(Round(Muted, 1), 0, top, 1.5, h - top - 48);
         _cursor.IsHitTestVisible = false; _cursor.Show(false);
-        c.Label("1 hour ago", 24, h - 47, 142, 34, 18, Muted);
-        c.Label("Now", w - 102, h - 47, 76, 34, 18, Muted, false, TextAlignment.Right);
+        double axis = w < 430 ? 18 : 20;
+        c.Label("1 hour ago", 24, h - 48, 142, 34, axis, Muted);
+        c.Label("Now", w - 100, h - 48, 76, 34, axis, Muted, false, TextAlignment.Right);
         void Inspect(double x)
         {
             x = Math.Clamp(x, 6, _powerPlot.Width - 6);
@@ -404,7 +408,7 @@ internal sealed partial class MainWindow
         double max = Math.Max(1000, samples.Select(p => p.Watts).Where(double.IsFinite).DefaultIfEmpty().Max());
         Point PlotPoint(Reading p) => new(6 + (graph.Width - 12) * (1 - (now - p.At).TotalHours),
             graph.Height - 5 - Math.Max(0, p.Watts) / max * (graph.Height - 10));
-        Draw(graph, samples.Select(PlotPoint), Dark ? "DCDFE6" : "414752", power: _powerInk);
+        Draw(graph, samples.Select(PlotPoint), Dark ? "DCDFE6" : "414752", stroke: _powerInk.Line, wash: _powerInk.Wash);
         if (!live || _draft != null || !AppWindow.IsVisible || _closed)
         {
             StopPowerEdge();

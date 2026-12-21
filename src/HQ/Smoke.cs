@@ -287,8 +287,11 @@ internal sealed partial class MainWindow
                 throw new Exception($"Shelly moving edge or hit testing failed ({travel} changed)");
             async Task CheckPower(int watts, string color, double minGreen, double maxGreen)
             {
+                var previous = edge.Tone;
                 SeedPower(watts);
                 UpdatePower();
+                if (edge.Tone != previous || _watt?.Text != watts.ToString())
+                    throw new Exception("A power update must change the number immediately and ease the edge from its last color");
                 var pixels = await Capture("shelly-" + color, 820);
                 if (_powerEdge != edge || edge.Tone != PowerTone.At(watts) || _watt?.Text != watts.ToString() ||
                     _powerLive?.Visibility != Visibility.Visible || ((SolidColorBrush)_powerLive.Fill).Color != Brush(Accent).Color)
@@ -337,6 +340,8 @@ internal sealed partial class MainWindow
             BuildStatus("in_progress");
             if (_branchFlow != null) throw new Exception("Branch flow ignored reduced motion");
             await Capture("branch-static", 200);
+            if (_watt?.Text != "1000" || _powerInk?.Marker.Color != PowerTone.At(900).Edge)
+                throw new Exception("Full red must not cap the reported watts");
             _history.Add(DateTimeOffset.Now, double.NaN);
             _powerMessage = "Offline"; UpdatePower();
             if (_powerEdge != null || _powerLive!.Visibility == Visibility.Visible)
