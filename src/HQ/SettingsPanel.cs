@@ -272,7 +272,7 @@ internal sealed partial class MainWindow
         Hint("Companion display",true);
         Hint("Choose a display to fill its screen. HQ remembers your selection.");
         int n=1;
-        foreach (var d in DisplayArea.FindAll())
+        foreach (var d in Displays())
         {
             var bounds=d.OuterBounds;
             string name=$"Display {n++}   ·   {bounds.Width} × {bounds.Height}"+(d.IsPrimary?"   ·   Primary":"");

@@ -54,7 +54,7 @@ internal sealed partial class MainWindow
         double dy=compact?h*.5-2:h/2+1;
         var pct=row.Label("",15,dy,58,compact?h*.46:31,compact?15:17,Muted,true);
         bool hasPalette=light.Color || _home.Scenes.Any(s=>s.Group==light.Key);
-        var paint=row.At(Icon("\uE790",compact?15:17,Ink),73,dy,22,compact?h*.46:31);
+        var paint=row.At(Icon("\uE790",compact?15:17,Ink),62,dy,22,compact?h*.46:31);
         paint.Show(hasPalette);
         var rail=row.At(Round(Teal,17),w-74,h/2-16,58,32);
         var dot=row.At(new Ellipse{Fill=Brush(White)},w-44,h/2-12,24,24);
@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
             Slide(e); var end=e.GetCurrentPoint(touch).Position;
             Release(); touch.ReleasePointerCapture(e.Pointer);
             if (!drag && start>=w-90) Toggle();
-            else if (!drag && Math.Abs(start-84)<=23 && Math.Abs(end.Y-(dy+(compact?h*.23:15)))<=23) Open();
+            else if (!drag && Math.Abs(start-73)<=23 && Math.Abs(end.Y-(dy+(compact?h*.23:15)))<=23) Open();
         };
         touch.PointerCanceled+=(_,_)=>Release();
         touch.PointerCaptureLost+=(_,_)=>Release();
@@ -114,7 +114,7 @@ internal sealed partial class MainWindow
         keyboard.KeyDown+=(_,e)=>{if (e.Key is VirtualKey.Left or VirtualKey.Right) {Dim(level+(e.Key==VirtualKey.Left?-5:5));e.Handled=true;}};
         if (hasPalette)
         {
-            var picker=row.At(ActionIcon(light.Name+" scenes and colors","\uE790",Open),62,dy-7,44,44);
+            var picker=row.At(ActionIcon(light.Name+" scenes and colors","\uE790",Open),51,dy-7,44,44);
             picker.Opacity=0; picker.IsHitTestVisible=false;
         }
     }

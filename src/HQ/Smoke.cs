@@ -48,6 +48,15 @@ internal sealed partial class MainWindow
             _days=true; WeatherTile(); _palette="groups/1"; LightsTile(); await Capture("palette");
             for (int i=1;i<5;i++) { Settings(i); await Task.Delay(100); }
             HideSettings();
+            _root.RequestedTheme=ElementTheme.Dark;
+            _palette=null; _days=false; _prefs.Tiles[5].Preset(1); Relayout(false);
+            await Capture("dark");
+            for (int i=0;i<4;i++)
+            {
+                Sample(new(31,56,40,19,5,"demo"));
+                await Task.Delay(250);
+            }
+            await _media.Read(Lifetime);
             File.WriteAllText("smoke.ok","All windows rendered.");
             Close();
         }

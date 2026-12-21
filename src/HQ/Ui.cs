@@ -66,7 +66,7 @@ internal static class Ui
         if (glyph!=null) stack.Children.Add(Icon(glyph,size,color));
         if (!iconOnly) stack.Children.Add(Text(name,size,color,true));
         var button=new Button { Background=Brush(bg??Pad),Foreground=Brush(color??Ink),Content=stack,Padding=new(0),BorderThickness=new(0),
-            CornerRadius=new(50),HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,MinWidth=0,MinHeight=0,
+            CornerRadius=new(26),HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,MinWidth=0,MinHeight=0,
             HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center };
         button.Named(name);
         Restyle(button,bg??Pad,color??Ink);

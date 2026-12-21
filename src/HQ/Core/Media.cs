@@ -72,7 +72,9 @@ public sealed class Media : IDisposable
             _manager=await Manager.RequestAsync();
             if (_manager!=null) { _manager.CurrentSessionChanged+=Changed; _manager.SessionsChanged+=Changed; }
         }
-        var all=_manager?.GetSessions().ToArray() ?? [];
+        var sessions=_manager?.GetSessions();
+        var all=new Session[sessions?.Count??0];
+        for (int i=0;i<all.Length;i++) all[i]=sessions![i];
         var s=Choose(all,_manager?.GetCurrentSession(),_selected,IsPlaying);
         Select(s);
         _external=false;

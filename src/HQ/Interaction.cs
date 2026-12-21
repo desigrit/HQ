@@ -45,7 +45,13 @@ internal sealed partial class MainWindow
     }
     Button Grip(int id,bool vertical)
     {
-        var grip=ActionIcon(Layout.Titles[id]+(vertical?" height":" width"),vertical?"\uE74A":"\uE7E7",()=>{},24,Ink,Bg);
+        var grip=Btn(Layout.Titles[id]+(vertical?" height":" width"),()=>{},bg:Ink,iconOnly:true);
+        var arrows=new Canvas{Width=32,Height=32,IsHitTestVisible=false};
+        if (vertical) arrows.RenderTransform=new RotateTransform{CenterX=16,CenterY=16,Angle=90};
+        void Stroke(double x,double y,double a,double b)=>arrows.Children.Add(new Line{X1=x,Y1=y,X2=a,Y2=b,
+            Stroke=Brush(Bg),StrokeThickness=2.6,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round});
+        Stroke(3,16,29,16); Stroke(3,16,10,9); Stroke(3,16,10,23); Stroke(29,16,22,9); Stroke(29,16,22,23);
+        grip.Content=arrows;
         grip.CornerRadius=new(19);
         grip.ManipulationMode=ManipulationModes.None;
         uint? pointer=null; double origin=0; int size=0;
@@ -116,7 +122,8 @@ internal sealed partial class MainWindow
         if (_modelRequest && !Listening)
         {
             c.Label("Local captions",16,h/2-110,w-32,55,29,White,true,TextAlignment.Center);
-            c.Label("Whisper base · about 145 MB",8,h/2-55,w-16,52,21,"C7CCD5",false,TextAlignment.Center);
+            int mb=System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture==System.Runtime.InteropServices.Architecture.Arm64?202:145;
+            c.Label($"Whisper base · about {mb} MB",8,h/2-55,w-16,52,21,"C7CCD5",false,TextAlignment.Center);
             c.At(Btn("Cancel",()=>{_modelRequest=false;CaptionsTile();},size:20,bg:"404249",color:White),w/2-151,h/2+20,115,64);
             c.At(Btn("Download",()=>{_prefs.ModelApproved=true; _modelRequest=false; Save(); Listen();},size:21,bg:Accent,color:Black),w/2-22,h/2+20,173,64);
             return;
@@ -138,7 +145,9 @@ internal sealed partial class MainWindow
         }
         else
         {
-            c.At(Icon("\uE7F4",29,"CACED6"),w/2-110,h/2-118,37,45);
+            var captions=new Border{CornerRadius=new(6),BorderThickness=new(2),BorderBrush=Brush("CACED6"),
+                Child=Text("CC",15,"CACED6",true,TextAlignment.Center)};
+            c.At(captions,w/2-109,h/2-109,37,27);
             c.Label("Live captions",w/2-60,h/2-118,190,45,26,White,true);
             double width=Math.Min(344,w*.84);
             c.At(Btn("Listen",Listen,"\uE720",34,Accent,Black),(w-width)/2,h/2-49,width,83);

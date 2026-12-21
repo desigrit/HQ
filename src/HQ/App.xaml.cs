@@ -64,6 +64,7 @@ internal sealed partial class MainWindow : Window
     public MainWindow()
     {
         Title="HQ";
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory,"HQ.ico"));
         _speech=new Speech(Post);
         _speech.Changed+=SpeechChanged; _speech.Failed+=Notice;
         _stage.Children.Add(_board);
@@ -92,13 +93,22 @@ internal sealed partial class MainWindow : Window
         Closed+=(_,_)=>{
             _closed=true; _clock.Stop(); _life.Cancel(); _speech.Dispose(); StopServices();
         };
+        TargetDisplay();
         if (App.Testing) AppWindow.ResizeClient(new SizeInt32(1280,480));
-        else TargetDisplay();
+    }
+
+    // Some WinAppSDK versions expose IVectorView but no IIterable for this collection.
+    static DisplayArea[] Displays()
+    {
+        var areas=DisplayArea.FindAll();
+        var result=new DisplayArea[areas.Count];
+        for (int i=0;i<result.Length;i++) result[i]=areas[i];
+        return result;
     }
 
     void TargetDisplay()
     {
-        var displays=DisplayArea.FindAll();
+        var displays=Displays();
         var screen=displays.FirstOrDefault(d=>d.DisplayId.Value.ToString()==_prefs.Display)
             ?? displays.FirstOrDefault(d=>d.OuterBounds.Width==1920 && d.OuterBounds.Height==720);
         bool full=screen!=null && _prefs.FullScreen;
