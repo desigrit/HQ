@@ -39,15 +39,51 @@ internal sealed partial class MainWindow
         {
             Minimum = 10, Maximum = 100, Value = _prefs.Brightness, StepFrequency = 1,
             SmallChange = 1, LargeChange = 10, IsThumbToolTipEnabled = false,
-            VerticalAlignment = VerticalAlignment.Center
+            Opacity = 0, VerticalAlignment = VerticalAlignment.Center
         }, 66, 3, 248, 60);
         slider.Named("HQ brightness");
         AutomationProperties.SetHelpText(slider, "Adjust HQ only. The display and room lights stay unchanged.");
-        foreach (var suffix in new[] { "", "PointerOver", "Pressed" })
+        // Keep the native range for keyboard and accessibility. The full 248 by 60
+        // surface drives the same value and centers the thumb on the icon baseline.
+        var track = tray.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None },
+            66, 3, 248, 60);
+        var outline = track.At(new Border { BorderBrush = Brush(Ink), BorderThickness = new(2),
+            CornerRadius = new(23), IsHitTestVisible = false }, 0, 4, 248, 52);
+        outline.Show(false);
+        slider.GotFocus += (_, _) => outline.Show(slider.FocusState == FocusState.Keyboard);
+        slider.LostFocus += (_, _) => outline.Show(false);
+        const double radius = 14, span = 248 - 2 * radius;
+        track.At(Round(Dark ? "666A72" : "A6AAB1", 3), radius, 27, span, 6);
+        var fill = track.At(Round(Dark ? Accent : "CC8B00", 3), radius, 27, 0, 6);
+        var thumb = track.At(new Ellipse { Fill = Brush(Ink), Stroke = Brush(Card), StrokeThickness = 2 },
+            0, 30 - radius, radius * 2, radius * 2);
+        void Paint()
         {
-            slider.Resources["SliderTrackValueFill" + suffix] = Brush(Dark ? Accent : "946200");
-            slider.Resources["SliderThumbBackground" + suffix] = Brush(Dark ? Accent : "946200");
+            fill.Width = span * (slider.Value - slider.Minimum) / (slider.Maximum - slider.Minimum);
+            Canvas.SetLeft(thumb, fill.Width);
         }
+        Paint();
+        uint? pointer = null;
+        void Seek(PointerRoutedEventArgs e)
+        {
+            double position = Math.Clamp((e.GetCurrentPoint(track).Position.X - radius) / span, 0, 1);
+            slider.Value = Math.Round(slider.Minimum + (slider.Maximum - slider.Minimum) * position);
+            e.Handled = true;
+        }
+        track.PointerPressed += (_, e) =>
+        {
+            if (pointer != null || !track.CapturePointer(e.Pointer)) return;
+            pointer = e.Pointer.PointerId;
+            slider.Focus(FocusState.Pointer); Seek(e); Bounce(thumb, .18f);
+        };
+        track.PointerMoved += (_, e) => { if (pointer == e.Pointer.PointerId) Seek(e); };
+        track.PointerReleased += (_, e) =>
+        {
+            if (pointer != e.Pointer.PointerId) return;
+            Seek(e); pointer = null; track.ReleasePointerCapture(e.Pointer);
+        };
+        track.PointerCanceled += (_, _) => pointer = null;
+        track.PointerCaptureLost += (_, _) => pointer = null;
         var amount = tray.Label($"{_prefs.Brightness}%", 319, 0, 81, 66, 21, Ink, true, TextAlignment.Center).Tabular();
         var sun = _brightnessButton = c.At(Btn("Dim HQ", () => SetDimmer(!_dimming), bg: Card, iconOnly: true),
             right - (_dimming ? width : 66), y, 66, 66);
@@ -61,7 +97,7 @@ internal sealed partial class MainWindow
             _prefs.Brightness = Math.Clamp((int)Math.Round(e.NewValue), 10, 100);
             _brightnessDirty = true;
             _shadeLayer.Opacity = 1 - _prefs.Brightness / 100d;
-            amount.Text = $"{_prefs.Brightness}%"; Explain();
+            amount.Text = $"{_prefs.Brightness}%"; Paint(); Explain();
         };
     }
 

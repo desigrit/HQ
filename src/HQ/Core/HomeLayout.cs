@@ -21,7 +21,7 @@ public static class HomeLayout
         if (dragged || x < 0 || x > width || y < 0 || y > height) return LampAction.None;
         double baseline = height / 2 + (height < 77 ? 12 : 16);
         double right = Math.Min(width - 86, Math.Max(112, 105 + sceneWidth + 6));
-        return hasPalette && x >= 66 && x < right && Math.Abs(y - baseline) <= 23
+        return hasPalette && x >= 66 && x < right && y >= height / 2 - 4 && Math.Abs(y - baseline) <= 23
             ? LampAction.Palette : LampAction.Toggle;
     }
 }

@@ -246,6 +246,9 @@ internal sealed partial class MainWindow
             if (_boxes[5].X + _boxes[5].Width >= Canvas.GetLeft(_brightnessButton!) ||
                 _plots.Any(plot => plot == null || plot.Width < 125)) throw new Exception("Meters overlap dimmer");
             await Capture("live-dimmer");
+            _brightnessSlider!.Value = 10;
+            if (Math.Abs(_shadeLayer.Opacity - .90) > .005) throw new Exception("Minimum HQ brightness");
+            _brightnessSlider.Value = 100;
             await Press(_bar, "Dim HQ");
             if (_boxes[5] != fullStrip) throw new Exception("Meter strip did not expand");
             _speech.Buffer.Apply(_speech.Buffer.Session, "status", 0, "Audio unavailable. Check the source.");

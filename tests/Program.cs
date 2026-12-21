@@ -226,6 +226,8 @@ Assert(c.Apply(session, "device", 0, "cpu") && c.Device == "cpu", "CPU fallback 
 c.Apply(session, "partial", 0, "Start");
 c.Apply(session, "final", 0, "Started");
 Assert(!c.Apply(session, "partial", 0, "late") && c.Lines.Single() == "Started", "replace interim words");
+c.Apply(session, "partial", 1, "  ");
+Assert(c.Lines.Single() == "Started", "empty interim text cannot displace the current caption");
 int nextSession = c.Start();
 Assert(!c.Apply(session, "partial", 0, "late") && c.Apply(nextSession, "final", 0, "Next") &&
     c.Lines.SequenceEqual(new[] { "Started", "Next" }), "switching sources preserves visible lines and ignores stale audio");

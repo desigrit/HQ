@@ -412,7 +412,7 @@ internal sealed partial class MainWindow
             if (index >= 0 && !_modelInfo[index].Ready) _modelInfo[index] = _modelInfo[index] with { Ready = true };
         }
         var current = lines.LastOrDefault() ?? (status == "Listening" ? "Waiting for speech" : status);
-        var prior = string.Join(Environment.NewLine, lines.SkipLast(1).TakeLast(3));
+        var prior = string.Join("\n", lines.SkipLast(1).TakeLast(3));
         if (_speechText.Text == current && _prior!.Text == prior) return;
         _speechText.Text = current;
         _prior!.Text = prior;
