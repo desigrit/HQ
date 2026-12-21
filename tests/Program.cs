@@ -1,0 +1,84 @@
+using HQ;
+using System.Text.Json;
+using System.Net;
+
+int checks=0;
+void Assert(bool valid,string label)
+{
+    if (!valid) throw new Exception(label);
+    checks++;
+}
+static JsonElement Parse(string data)=>JsonSerializer.Deserialize<JsonElement>(data);
+var random=new Random(42);
+for (int mask=0; mask<64; mask++)
+for (int shape=0;shape<50;shape++)
+{
+    var tiles=new Preferences().Tiles;
+    for (int i=0;i<6;i++)
+    {
+        tiles[i].Size=random.Next(3);
+        if (shape>20 && random.Next(2)==0) Layout.Resize(tiles,i,false,random.Next(345,1400));
+    }
+    for (int i=0;i<6;i++) tiles[i].Enabled=(mask & 1<<i)!=0;
+    if (shape>35 && mask!=0)
+        Layout.Resize(tiles,Array.FindIndex(tiles,t=>t.Enabled),true,random.Next(274,331));
+    foreach (bool live in new[]{false,true})
+    {
+        var boxes=Layout.Arrange(tiles,live);
+        Assert(boxes.Count==tiles.Count(t=>t.Enabled),"visibility");
+        foreach (var (i,b) in boxes)
+        {
+            Assert(tiles[i].Enabled && b.X>=0 && b.Y>=0 && b.X+b.Width<=1920 && b.Y+b.Height<=720 && b.Width>=345 && b.Height>=70,"bounds");
+            Assert(!boxes.Any(p=>p.Key!=i && p.Value.Intersects(b)),"overlap");
+        }
+    }
+}
+var prefs=new Preferences();
+var grid=Layout.Arrange(prefs.Tiles);
+Assert(grid.Count==6 && grid.Values.All(b=>b.Width is 617 or 618 && b.Height==302),"default");
+Layout.Resize(prefs.Tiles,5,false,744);
+var original=Layout.Arrange(prefs.Tiles);
+prefs.Tiles[4].Enabled=false;
+var ratios=Layout.Arrange(prefs.Tiles).Select(p=>p.Value.Area/(double)original[p.Key].Area).ToArray();
+Assert(ratios.Min()>1 && ratios.Max()-ratios.Min()<.01,"share extra space");
+prefs.Tiles[4].Enabled=true;
+Assert(Layout.Arrange(prefs.Tiles).SequenceEqual(original) && prefs.Tiles[5].Manual,"exact restore");
+prefs.Tiles[5].Preset(1);
+Assert(!prefs.Tiles[5].Manual && Layout.Arrange(prefs.Tiles).SequenceEqual(grid),"manual reset");
+
+var c=new CaptionBuffer();
+var now=DateTimeOffset.UtcNow;
+int session=c.Start();
+c.Apply(session,"partial",0,"Start");
+c.Apply(session,"final",0,"Started");
+Assert(!c.Apply(session,"partial",0,"late") && c.Lines.Single()=="Started","replace interim words");
+c.Stop(now);
+Assert(!c.Live && c.Lines.Length==0 && c.Expiry==now.AddMinutes(5),"clear on stop");
+c.Start();
+Assert(c.Expiry==null && !c.Apply(session,"final",1,"late"),"ignore stale session and timer");
+c.Stop(now.AddMinutes(6));
+Assert(c.Expiry==now.AddMinutes(11),"restart timeout");
+var h=new History();
+h.Add(now,18);
+h.Add(now.AddMinutes(59),31);
+Assert(h.Inspect(now.AddMinutes(20))==null,"gap");
+h.Add(now.AddMinutes(61),0);
+Assert(h.Samples.Count==2 && h.Samples.Last().Watts==0,"one hour");
+Assert(Shelly.Parse(Parse("""{"meters":[{"power":12.4}]}"""))==12.4 && Shelly.Parse(Parse("""{"apower":9}"""))==9,"plug generations");
+var hue=Hue.Parse(Parse("""{"groups":{"2":{"type":"Room","name":"Desk","state":{"any_on":true},"action":{"bri":127,"xy":[1,0]}}},"lights":{"3":{"name":"Desk light","state":{"on":false}}},"scenes":{"42":{"group":"2","name":"Work"}}}"""));
+Assert(hue.Lights[0]==new Light("groups/2","Desk",true,50,true) && hue.Lights[1].Level==null && hue.Scenes[0].Group=="groups/2","device abilities");
+Assert(Lan.Host("192.168.1.12")=="192.168.1.12","private IP");
+foreach (var s in new[]{"https://invalid/","127.0.0.1","8.8.8.8"}) { try {Lan.Host(s);throw new Exception("external IP");} catch (ArgumentException) {} }
+var weather=Forecast.Parse("""{"current":{"temperature_2m":12.1,"time":"2026-12-24T23:15","weather_code":0},"hourly":{"time":["2026-12-24T23:00","2026-12-25T00:00","2026-12-25T01:00","2026-12-25T02:00","2026-12-25T03:00"],"temperature_2m":[10,9,8,7,6],"weather_code":[3,3,3,3,3],"precipitation_probability":[1,2,3,4,5]},"daily":{"time":["2026-12-24","2026-12-25","2026-12-26","2026-12-27","2026-12-28"],"temperature_2m_max":[15,14,13,12,11],"temperature_2m_min":[5,4,3,2,1],"weather_code":[1,2,3,4,5],"precipitation_probability_max":[0,1,2,3,4]}}""");
+Assert(weather.Hours[0].High==9 && weather.Days[0].High==14 && weather.Hours.Length==4 && weather.Days.Length==4,"forecast past midnight");
+string[] players=["A","B"];
+Assert(Media.Choose(players,"A",null,x=>x=="B")=="B" && Media.Choose(players,"B","A",_=>true)=="B" && Media.Choose(players,null,"B",_=>false)=="B","player precedence");
+Console.WriteLine($"Passed {checks} checks, including 6,400 layout combinations.");
+if (args.Contains("--ci-sensors"))
+{
+    using var monitor=new Sampler();
+    monitor.Read(); Thread.Sleep(1100);
+    var reading=monitor.Read();
+    Assert(reading.Cpu is >=0 and <=100,"system measurement");
+    Console.WriteLine(reading);
+}

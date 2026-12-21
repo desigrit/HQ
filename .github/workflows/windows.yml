@@ -1,0 +1,27 @@
+name: Windows
+on:
+  push:
+    branches: [main, 'feature/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Logic, recorded device responses and Windows counters
+        run: dotnet run --project tests/HQ.Tests.csproj -c Release -- --ci-sensors
+      - uses: actions/cache@v4
+        with:
+          path: .engine
+          key: sunno-1.0.99-x64
+      - name: Verify speech runtime
+        shell: pwsh
+        run: |
+          ./build/engine.ps1
+          ./artifacts/win-x64/backend/python/python.exe -u ./artifacts/win-x64/backend/hq_speech.py --check
