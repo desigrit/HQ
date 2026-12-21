@@ -8,7 +8,11 @@ internal sealed partial class MainWindow
     int _page, _searchId;
     StackPanel? _options;
     UIElement? _shade;
-    static readonly string[] Pages = ["Tiles", "Lights", "Weather", "Devices", "Display"];
+    const int CaptionPage = 5;
+    static readonly string[] Pages = ["Tiles", "Lights", "Weather", "Devices", "Display", "Captions"];
+    ModelStatus[] _modelInfo = [];
+    bool _readingCatalog, _catalogFailed;
+    TextBlock? _previewLabel;
 
     void HideSettings()
     {
@@ -42,10 +46,11 @@ internal sealed partial class MainWindow
             var overlay = new Canvas { Background = Brush(Clear) }; _shade = overlay;
             overlay.Tapped += (_, _) => HideSettings();
             _stage.At(overlay, 786, 0, 1134, 720);
-            overlay.Label("Live preview", 27, 84, 1000, 52, 25, Muted, true);
+            _previewLabel = overlay.Label("Live preview", 27, 84, 1000, 52, 25, Muted, true);
         }
         else _stage.Children.Remove(_settings!);
         _searchId++;
+        if (_previewLabel != null) _previewLabel.Foreground = Brush(Muted);
         var panel = new Canvas { Background = Brush(Card) };
         _settings = _stage.At(panel, 0, 0, 780, 720);
         panel.Label("Settings", 30, 13, 360, 65, 38, Ink, true);
@@ -53,7 +58,7 @@ internal sealed partial class MainWindow
         for (int i = 0; i < Pages.Length; i++)
         {
             int index = i;
-            panel.At(Btn(Pages[i], () => Settings(index), size: 21, bg: page == i ? Pad : Clear, color: page == i ? Ink : Muted), 22 + 146 * i, 90, 142, 53);
+            panel.At(Btn(Pages[i], () => Settings(index), size: 20, bg: page == i ? Pad : Clear, color: page == i ? Ink : Muted), 21 + 123 * i, 90, 121, 53);
         }
         _options = new StackPanel { Spacing = 10, Padding = new(0, 4, 0, 24) };
         panel.At(Scroll(_options), 30, 156, 735, 564);
@@ -64,6 +69,7 @@ internal sealed partial class MainWindow
             case 2: WeatherSettings(); break;
             case 3: DeviceSettings(); break;
             case 4: DisplaySettings(); break;
+            case CaptionPage: CaptionSettings(); break;
         }
         if (open && Motion)
         {
@@ -273,8 +279,84 @@ internal sealed partial class MainWindow
         }, size: 21, bg: Ink, color: Bg), 521, 0, 180, 56);
         Hint("Clear the password and save to disable local VLC controls.");
     }
+    async Task ReadCatalog()
+    {
+        _readingCatalog = true;
+        try
+        {
+            var token = Lifetime;
+            _modelInfo = await Task.Run(() => Speech.Catalog(token), token);
+            _catalogFailed = _modelInfo.Length == 0;
+        }
+        catch (Exception) { _catalogFailed = true; }
+        finally { _readingCatalog = false; }
+        if (!_closed && _settings != null && _page == CaptionPage) Settings(CaptionPage);
+    }
+
+    void CaptionSettings()
+    {
+        if (_modelInfo.Length == 0 && !_readingCatalog && !_catalogFailed && !App.Testing) _ = ReadCatalog();
+        var head = Row(45);
+        head.At(new SunnoMark(), 0, 2, 41, 41);
+        head.Label("Speech model", 53, 0, 305, 45, 26, Ink, true);
+        head.Label("powered by Sunno", 400, 0, 303, 45, 19, SunnoText, true, TextAlignment.Right);
+        Hint(Listening ? "Changes apply the next time you tap Listen." :
+            _readingCatalog ? "Checking downloads and estimating caption delay on this PC." :
+            "Choose a model. Listen asks before downloading it to this PC.");
+        foreach (var model in SpeechModels.All)
+        {
+            var info = _modelInfo.FirstOrDefault(s => s.Id == model.Id);
+            bool selected = model.Id == _prefs.Model;
+            var row = Row(65);
+            var btn = Btn(model.Title, () =>
+            {
+                _prefs.Model = model.Id;
+                _modelRequest = false;
+                Save();
+                if (!Listening) CaptionsTile();
+                Settings(CaptionPage);
+            }, bg: selected ? SunnoPad : Clear);
+            var cell = new Canvas { Width = 706, Height = 65 };
+            var radio = new Ellipse { Stroke = Brush(selected ? SunnoText : Muted), StrokeThickness = 2 };
+            cell.At(radio, 15, 21, 23, 23);
+            if (selected) cell.At(new Ellipse { Fill = Brush(SunnoText) }, 20, 26, 13, 13);
+            cell.Label(model.Title, 53, 3, 252, 32, 22, Ink, true);
+            cell.Label(model.Detail, 53, 34, 470, 26, 17, Muted);
+            if (info?.Recommended == true)
+                cell.Label("Recommended", 308, 5, 162, 30, 17, SunnoText, true);
+            var size = info?.Ready == true ? "Downloaded" : model.Size;
+            cell.Label(size, 510, info == null ? 16 : 4, 176, 32, 20, info?.Ready == true ? SunnoText : Ink, true, TextAlignment.Right);
+            if (info != null)
+                cell.Label($"~{Math.Max(.1, info.Lag / 1000d):0.0} s delay", 517, 34, 169, 26, 17, Muted, false, TextAlignment.Right);
+            btn.Content = cell; btn.CornerRadius = new(17);
+            btn.Named($"{model.Title}, {size}" + (selected ? ", selected" : ""));
+            row.At(btn, 0, 0, 706, 65);
+        }
+        if (_catalogFailed)
+            Row().At(Btn("Retry model check", () => { _catalogFailed = false; Settings(CaptionPage); }, size: 19), 0, 0, 243, 52);
+    }
+
     void DisplaySettings()
     {
+        Hint("Appearance", true);
+        var modes = Row(64);
+        modes.At(Round(Pad, 32), 0, 0, 696, 64);
+        string[] labels = ["System", "Light", "Dark"];
+        string[] icons = ["\uE7F8", "\uE706", "\uE708"];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            string label = labels[i];
+            bool chosen = _prefs.Appearance == label;
+            var button = Btn(label, () =>
+            {
+                _prefs.Appearance = label;
+                Save();
+                _root.RequestedTheme = PreferredTheme;
+                Settings(4);
+            }, icons[i], 20, chosen ? Ink : Pad, chosen ? Bg : Muted);
+            button.Named(label + " mode" + (chosen ? ", selected" : ""));
+            modes.At(button, 5 + 229 * i, 5, 228, 54);
+        }
         Hint("Companion display", true);
         Hint("Choose a display to fill its screen. HQ remembers your selection.");
         int n = 1;

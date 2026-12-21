@@ -9,7 +9,7 @@ public readonly record struct Box(int X, int Y, int Width, int Height)
 
 public static class Layout
 {
-    public static readonly string[] Titles = ["Live captions", "Lights", "Now playing", "Shelly power", "Weather", "Performance"];
+    public static readonly string[] Titles = ["Live Captions", "Favorite lights", "Now playing", "Shelly power", "Weather", "Performance"];
     public static int Mask(Tile[] tiles) => Enumerable.Range(0, 6).Sum(i => tiles[i].Enabled ? 1 << i : 0);
     const int Gap = 16, Span = 1884, Base = 345;
     static int Limit(double x, int min, int max) => Math.Clamp((int)Math.Round(x), min, max);

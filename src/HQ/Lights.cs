@@ -8,62 +8,83 @@ internal sealed partial class MainWindow
     readonly Dictionary<string, object> _writes = [];
     readonly Dictionary<string, DateTimeOffset> _optimistic = [];
     bool _writing, _hueOffline;
+    TextBlock? _onCount;
     void LightsTile()
     {
         if (_sliding != null) return;
-        var c = _panels[1]; c.Children.Clear();
+        var c = _panels[1]; c.Children.Clear(); _onCount = null;
         if (!_boxes.TryGetValue(1, out var b)) return;
         double w = b.Width, h = b.Height;
         var lamps = _prefs.Pins.Select(key => _home.Lights.FirstOrDefault(l => l.Key == key)).OfType<Light>().ToArray();
         if (_palette != null && lamps.FirstOrDefault(l => l.Key == _palette) is { } target) { Palette(c, target, w, h); return; }
-        c.Label("Lights", 21, 11, w - 158, 42, 25, Ink, true);
+        c.At(Icon("\uEA80", 23, Ink), 20, 11, 28, 42);
+        c.Label("Favorite lights", 55, 10, w - 171, 42, w < 440 ? 22 : 24, Ink, true);
         if (lamps.Length == 0)
         {
             bool paired = _prefs.HueKey.Length > 0;
             Empty(c, b, !paired ? "Connect your Hue Bridge" : _hueOffline ? "Bridge offline" : _prefs.Pins.Count == 0 ? "No pinned favorites" : "Connecting to Hue",
                 !paired ? "Pair Bridge" : "Choose favorites", 1, "\uEA80"); return;
         }
-        int columns = w >= 570 ? 2 : 1;
-        int rows = h > 450 ? 4 : columns == 1 && lamps.Length >= 3 ? 3 : 2;
-        double width = Math.Min(298, (w - 36 - (columns - 1) * 10) / columns), height = Math.Min(115, (h - 76 - (rows - 1) * 8) / rows);
+        // Keep a single list at the balanced width. The label, dimmer and switch share one swipe surface.
+        int columns = Math.Min((int)Math.Max(1, (w - 12) / 530), (lamps.Length + 2) / 3);
+        double width = Math.Min(785, (w - 44 - 34 * (columns - 1)) / columns);
+        bool wide = width >= 426;
+        if (!wide) width = Math.Min(298, width + 8);
+        int capacity = Math.Max(3, (int)((h - 66) / (wide ? 58 : 69)));
+        int rows = Math.Clamp((lamps.Length + columns - 1) / columns, 2, capacity);
+        double gap = wide ? 4 : 8;
+        double height = Math.Min(wide ? 88 : 115, (h - 75 - (rows - 1) * gap) / rows);
         int per = columns * rows;
-        _lampPage = Math.Min(_lampPage, (lamps.Length - 1) / per);
+        _lampPage = Math.Clamp(_lampPage, 0, (lamps.Length - 1) / per);
         if (lamps.Length > per)
         {
-            c.At(ActionIcon("Previous favorites", "\uE76B", () => { _lampPage--; LightsTile(); }, 22), w - 115, 6, 49, 48).IsEnabled = _lampPage > 0;
-            c.At(ActionIcon("Next favorites", "\uE76C", () => { _lampPage++; LightsTile(); }, 22), w - 64, 6, 49, 48).IsEnabled = (_lampPage + 1) * per < lamps.Length;
+            c.At(ActionIcon("Previous favorites", "\uE76B", () => { _lampPage--; LightsTile(); }, 21), w - 114, 7, 49, 48).IsEnabled = _lampPage > 0;
+            c.At(ActionIcon("Next favorites", "\uE76C", () => { _lampPage++; LightsTile(); }, 21), w - 63, 7, 49, 48).IsEnabled = (_lampPage + 1) * per < lamps.Length;
         }
-        if (_hueOffline) c.Label("Offline", 112, 12, 100, 38, 18, Orange);
+        else _onCount = c.Label(_hueOffline ? "Offline" : $"{lamps.Count(l => l.On)} on", w - 114, 10, 90, 42, 19, _hueOffline ? Orange : Muted, false, TextAlignment.Right);
         int n = 0;
+        double start = (w - width * columns - 34 * (columns - 1)) / 2;
         foreach (var l in lamps.Skip(_lampPage * per).Take(per))
         {
-            double x = 18 + (n % columns) * (width + 10), y = 60 + n / columns * (height + 8);
-            Lamp(c, l, x, y, width, height); n++;
+            double x = start + (n % columns) * (width + 34);
+            double y = 59 + n / columns * (height + gap);
+            Lamp(c, l, x, y, width, height, wide); n++;
         }
     }
 
-    void Lamp(Canvas host, Light light, double x, double y, double w, double h)
+    void Lamp(Canvas host, Light light, double x, double y, double w, double h, bool wide)
     {
         bool compact = h < 77, on = light.On;
         int level = light.Level ?? 100;
-        var outer = host.At(Round(Pad, compact ? 15 : 22), x, y, w, h);
-        var row = new Canvas { Background = Brush(Clear) }; outer.Child = row;
-        var fill = row.At(Round(Dark ? "594A2F" : "FFE5A2", 0), 0, 0, on ? w * level / 100d : 0, h);
-        var name = row.Label(light.Name, 15, compact ? 0 : h / 2 - 36, w - 94, compact ? h * .51 : 39, compact ? 18 : 23, Ink, true);
+        var row = host.At(new Canvas { Background = Brush(Clear) }, x, y, w, h);
+        double trackW = wide ? Math.Min(298, w * .48) : w;
+        double trackH = wide ? Math.Min(54, h - 5) : h;
+        double trackX = wide ? w - trackW - 84 : 0;
+        var outer = row.At(Round(Pad, wide ? trackH / 2 : compact ? 16 : 22), trackX, (h - trackH) / 2, trackW, trackH);
+        var track = new Canvas(); outer.Child = track;
+        var fill = track.At(Round(Dark ? "655438" : "FFE19A", 0), 0, 0, 0, trackH);
+        var name = wide ? row.Label(light.Name, 2, 0, trackX - 16, h, 23, Ink, true)
+            : row.Label(light.Name, 16, compact ? 0 : h / 2 - 36, w - 94, compact ? h * .51 : 39, compact ? 18 : 23, Ink, true);
         name.MaxLines = 1;
-        double dy = compact ? h * .5 - 2 : h / 2 + 1;
-        var pct = row.Label("", 15, dy, 58, compact ? h * .46 : 31, compact ? 15 : 17, Muted, true);
+        double dy = wide ? h / 2 : compact ? h * .70 : h / 2 + 16;
+        double font = wide ? 19 : compact ? 15 : 17;
+        double pctX = wide ? trackX + 46 : 16;
+        if (wide) row.At(Icon("\uE706", 20, Ink), trackX + 14, dy - 15, 24, 30);
+        var pct = row.Label("", pctX, dy - 15, 56, 30, font, Ink, true);
         bool hasPalette = light.Color || _home.Scenes.Any(s => s.Group == light.Key);
-        var paint = row.At(Icon("\uE790", compact ? 15 : 17, Ink), 62, dy, 22, compact ? h * .46 : 31);
+        double paintX = pctX + (wide ? 68 : 57);
+        var paint = row.At(Icon("\uE790", font, Ink), paintX - 11, dy - 15, 22, 30);
         paint.Show(hasPalette);
-        var rail = row.At(Round(Teal, 17), w - 74, h / 2 - 16, 58, 32);
-        var dot = row.At(new Ellipse { Fill = Brush(White) }, w - 44, h / 2 - 12, 24, 24);
+        double railX = w - (wide ? 59 : 74);
+        var rail = row.At(Round(Teal, 17), railX, h / 2 - 16, 58, 32);
+        var dot = row.At(new Ellipse(), railX + 30, h / 2 - 12, 24, 24);
         void Paint()
         {
             pct.Text = !on ? "Off" : light.Level.HasValue ? $"{level}%" : "On";
-            fill.Width = on ? w * level / 100d : 0;
-            rail.Background = Brush(on ? (Dark ? "F4C04B" : "986400") : Muted);
-            Canvas.SetLeft(dot, on ? w - 44 : w - 70);
+            fill.Width = on ? trackW * level / 100d : 0;
+            rail.Background = Brush(on ? (Dark ? "F2C768" : "C7880E") : Dark ? "626771" : "89919C");
+            dot.Fill = Brush(on && Dark ? "342B1C" : "FFFFFF");
+            Canvas.SetLeft(dot, railX + (on ? 30 : 4));
         }
         Paint();
         void Apply(object payload)
@@ -71,6 +92,8 @@ internal sealed partial class MainWindow
             Paint();
             int index = Array.FindIndex(_home.Lights, l => l.Key == light.Key);
             if (index >= 0) _home.Lights[index] = light with { On = on, Level = light.Level == null ? null : level };
+            if (!_hueOffline && _onCount != null)
+                _onCount.Text = $"{_home.Lights.Count(l => l.On && _prefs.Pins.Contains(l.Key))} on";
             WriteHue(light.Key, payload);
         }
         void Toggle() { on = !on; Apply(new { on }); }
@@ -96,7 +119,7 @@ internal sealed partial class MainWindow
             if (pointer != e.Pointer.PointerId) return;
             double dx = e.GetCurrentPoint(touch).Position.X - start;
             if (!drag && Math.Abs(dx) < 6) return;
-            drag = true; int next = Math.Clamp(initial + (int)Math.Round(dx * 100 / w), 0, 100);
+            drag = true; int next = Math.Clamp(initial + (int)Math.Round(dx * 100 / trackW), 0, 100);
             if (next != level || on != (next > 0)) Dim(next);
         }
         touch.PointerMoved += (_, e) => Slide(e);
@@ -106,17 +129,17 @@ internal sealed partial class MainWindow
             if (pointer != e.Pointer.PointerId) return;
             Slide(e); var end = e.GetCurrentPoint(touch).Position;
             Release(); touch.ReleasePointerCapture(e.Pointer);
-            if (!drag && start >= w - 90) Toggle();
-            else if (!drag && Math.Abs(start - 73) <= 23 && Math.Abs(end.Y - (dy + (compact ? h * .23 : 15))) <= 23) Open();
+            if (!drag && start >= railX - 11) Toggle();
+            else if (!drag && Math.Abs(start - paintX) <= 23 && Math.Abs(end.Y - dy) <= 23) Open();
         };
         touch.PointerCanceled += (_, _) => Release();
         touch.PointerCaptureLost += (_, _) => Release();
-        var keyboard = row.At(ActionIcon("Toggle " + light.Name, "\uE7E8", Toggle), w - 78, h / 2 - 22, 68, 44);
+        var keyboard = row.At(ActionIcon("Toggle " + light.Name, "\uE7E8", Toggle), railX - 4, h / 2 - 22, 68, 44);
         keyboard.Opacity = 0; keyboard.IsHitTestVisible = false;
         keyboard.KeyDown += (_, e) => { if (e.Key is VirtualKey.Left or VirtualKey.Right) { Dim(level + (e.Key == VirtualKey.Left ? -5 : 5)); e.Handled = true; } };
         if (hasPalette)
         {
-            var picker = row.At(ActionIcon(light.Name + " scenes and colors", "\uE790", Open), 51, dy - 7, 44, 44);
+            var picker = row.At(ActionIcon(light.Name + " scenes and colors", "\uE790", Open), paintX - 22, dy - 22, 44, 44);
             picker.Opacity = 0; picker.IsHitTestVisible = false;
         }
     }

@@ -28,6 +28,12 @@ internal static class Ui
     public static string Purple => Dark ? "C1A6FF" : "7254A6";
     public static string Blue => Dark ? "85C5FF" : "2969A6";
     public static string Orange => Dark ? "F8AE77" : "AC531C";
+    public static string Sunno => Dark ? "42B795" : "1F8A70";
+    public static string SunnoText => Dark ? "72DABC" : "12634F";
+    public static string SunnoFace => Dark ? "1B2927" : "F1FAF7";
+    public static string SunnoPad => Dark ? "293D39" : "DEEFE9";
+    public static string SunnoOn => Dark ? "10251F" : "FFFFFF";
+    public static string EdgeColor => Dark ? "383B40" : "E0E3E6";
 
     public static SolidColorBrush Brush(string hex)
     {

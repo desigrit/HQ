@@ -13,11 +13,19 @@ The portable build targets Windows 10 version 2004 or newer and Windows 11. It i
 
 ## Everyday use
 
-### Live captions
+### Live Captions
 
-Tap **Listen**, then **Download** on first use to get Whisper base. HQ uses Sunno’s local speech recognition. Microphone uses your Windows input, PC audio follows playback and Both uses the two default devices. Choose a source before or during listening. HQ remembers the choice.
+Tap the model name on the Live Captions tile or open **Settings > Captions**. Choose a model, then tap **Listen**. HQ asks before downloading a new model and remembers your choice. The picker shows estimated delay, download size and Sunno’s recommendation for this PC. A change during listening takes effect the next time you tap Listen.
+
+Whisper Base is the lightweight default. On x64, try **Whisper Small** for a step up in accuracy, **Distil Large v3** for English, or **Whisper Large v3** for multilingual speech and varied accents. Larger models use more memory and can take longer to keep up. The ARM64 package offers Whisper Base and Tiny. Both packages also support Zipformer for streaming English.
+
+Microphone uses your Windows input, PC audio follows playback and Both uses the two default devices. Choose a source before or during listening. HQ remembers the choice.
 
 **Stop** ends capture, clears text immediately and restores the dashboard. Nothing is recorded. The speech model stays loaded for five idle minutes so a quick restart skips loading. If capture is unavailable, check Windows audio devices and microphone access for desktop apps.
+
+### Appearance
+
+Use **Settings > Display > Appearance** to follow the Windows theme or choose Light or Dark. Live Captions uses Sunno’s teal palette and speech mark in both themes.
 
 ### Lights
 

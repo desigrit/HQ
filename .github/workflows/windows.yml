@@ -69,7 +69,7 @@ jobs:
       - name: Synthesize a test phrase to a file
         shell: powershell
         run: ./build/voice.ps1
-      - name: Verify caption recognition on an isolated audio sample
+      - name: Verify Whisper Small recognition on an isolated audio sample
         run: ./artifacts/win-x64/backend/python/python.exe -u tests/verify_speech.py
         env:
           HF_HUB_DISABLE_TELEMETRY: "1"

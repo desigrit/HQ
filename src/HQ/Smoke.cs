@@ -37,6 +37,24 @@ internal sealed partial class MainWindow
                 await encoder.FlushAsync();
             }
             await Capture("first-run");
+            await Press(_panels[0], "Listen");
+            if (!_modelRequest || Listening) throw new Exception("First Listen needs approval");
+            await Press(_panels[0], "Cancel");
+            _modelInfo = await Speech.Catalog(Lifetime);
+            if (!_modelInfo.Select(m => m.Id).Order().SequenceEqual(SpeechModels.All.Select(m => m.Id).Order()) ||
+                _modelInfo.Count(m => m.Recommended) != 1) throw new Exception("Model catalog mismatch");
+            _modelInfo = _modelInfo.Select(s => s with { Ready = false }).ToArray();
+            await Press(_panels[0], "Choose speech model");
+            if (_page != CaptionPage) throw new Exception("Model picker");
+            await Press((Canvas)_options!.Children[5], "Whisper Small, 490 MB");
+            if (_prefs.Model != "small") throw new Exception("Remember model selection");
+            await Capture("captions");
+            HideSettings();
+            await Press(_panels[0], "Listen");
+            if (!_modelRequest || Listening) throw new Exception("Model download not confirmed");
+            await Capture("download");
+            await Press(_panels[0], "Cancel");
+            _prefs.ApprovedModels.Add("small");
             _prefs.Location = new("Seattle", 47, -122, "America/Los_Angeles");
             _prefs.Plug = "192.168.1.54";
             _forecast = new(62, 2, 66, 54, [new("3 PM", 2, 63, null, 10), new("4 PM", 3, 61, null, 20), new("5 PM", 61, 59, null, 55), new("6 PM", 63, 56, null, 80)],
@@ -63,10 +81,17 @@ internal sealed partial class MainWindow
             if (!_days) throw new Exception("Forecast row");
             _palette = "groups/1"; LightsTile(); await Capture("palette");
             for (int i = 1; i < 5; i++) { Settings(i); await Task.Delay(100); }
+            await Press((Canvas)_options!.Children[1], "Dark mode");
+            if (_prefs.Appearance != "Dark" || !Dark) throw new Exception("Appearance preference");
+            await Capture("display");
             HideSettings();
-            _root.RequestedTheme = ElementTheme.Dark;
             _palette = null; _days = false; _prefs.Tiles[5].Preset(1); Relayout(false);
             await Capture("dark");
+            await Press(_panels[0], "Listen");
+            await Capture("dark-listening");
+            await Press(_panels[0], "Stop");
+            _prefs.Pins.RemoveRange(1, 2); LightsTile();
+            await Capture("one-light");
             for (int i = 0; i < 4; i++)
             {
                 Sample(new(31, 56, 40, 19, 5, "demo"));

@@ -33,47 +33,50 @@ internal sealed partial class MainWindow
         var c = _panels[5]; c.Children.Clear(); Array.Clear(_plots); Array.Clear(_numbers);
         if (!_boxes.TryGetValue(5, out var b)) return;
         int count = _prefs.Meters.Count(x => x);
-        double margin = _compact ? 9 : 23, top = _compact ? 3 : 55;
-        if (!_compact) c.Label("Performance", margin, 9, b.Width - 2 * margin, 42, 25, Ink, true);
-        double w = (b.Width - 2 * margin) / (_compact ? count : 1), h = (b.Height - top - (_compact ? 3 : 14)) / (_compact ? 1 : count);
+        double margin = _compact ? 10 : b.Width < 430 ? 18 : 24, top = _compact ? 3 : 54;
+        if (!_compact) c.Label("Performance", margin, 10, b.Width - 2 * margin, 42, 24, Ink, true);
+        double w = (b.Width - 2 * margin) / (_compact ? count : 1);
+        double h = (b.Height - top - (_compact ? 3 : 14)) / (_compact ? 1 : count);
         int idx = 0;
         for (int i = 0; i < 3; i++)
         {
             if (!_prefs.Meters[i]) continue;
             double x = margin + (_compact ? idx * w : 0), y = top + (_compact ? 0 : idx * h);
-            bool mini = w < 430;
-            double legend = mini ? 136 : _compact ? 180 : 202;
             var line = c.At(new Canvas(), x, y, w, h);
-            if (i == 0)
+            bool stacked = w < 415 || (!_compact && h > 155);
+            bool small = _compact || w < 508;
+            double legend = stacked ? w : small ? 219 : 246;
+            double textH = stacked ? 34 : h;
+            double labelSize = small ? 18 : 21;
+            if (idx > 0 && !_compact) line.At(Round(EdgeColor, 0), 0, 0, w, 1);
+            if (i < 2)
             {
-                line.Label("CPU", 0, 0, 60, h, mini ? 19 : 22, Muted, true);
-                _numbers[0] = line.Label("...", 47, 0, legend - 52, h, mini ? 26 : 34, Ink, true, TextAlignment.Right);
-            }
-            else if (i == 1)
-            {
-                for (int j = 0; j < 2; j++)
+                line.Label(i == 0 ? "CPU" : "GPU", 0, 0, 53, textH, labelSize, Muted, true);
+                double px = small ? 48 : 57;
+                _numbers[i] = line.Label("...", px, 0, small ? 67 : 78, textH, small ? 25 : 29, Ink, true);
+                if (i == 1)
                 {
-                    double py = h / 2 + (j == 0 ? -31 : 0);
-                    string color = j == 0 ? Purple : Teal;
-                    line.At(Round(color, 2), 0, py + 14, j == 0 ? 22 : 9, 4);
-                    if (j == 1) line.At(Round(color, 2), 13, py + 14, 9, 4);
-                    line.Label(j == 0 ? "GPU" : "VRAM", 29, py, 72, 32, mini ? 15 : 18, Muted, true);
-                    _numbers[1 + j] = line.Label("...", mini ? 77 : 92, py, legend - (mini ? 82 : 97), 32, mini ? 18 : 23, Ink, true, TextAlignment.Right);
+                    // The dashed memory value is a secondary annotation on the same GPU reading.
+                    double at = stacked ? w - 106 : small ? 116 : 139;
+                    line.Label("VRAM", at, 1, 50, textH, small ? 15 : 16, Teal, true);
+                    _numbers[2] = line.Label("...", at + (small ? 47 : 51), 0, 55, textH, small ? 17 : 18, Teal, true);
                 }
             }
             else
             {
-                line.Label("Network", 0, h / 2 - 30, legend, 28, mini ? 16 : 18, Muted, true);
-                line.Label("Mbps", 0, h / 2 - 30, legend - 5, 28, 16, Muted, false, TextAlignment.Right);
+                double summary = stacked ? w - 159 : small ? 69 : 85;
+                line.Label("Network", 0, stacked ? 0 : textH / 2 - 25, summary, stacked ? textH : 28, small ? 16 : 18, Muted, true);
+                line.Label("Mbps", stacked ? 79 : 0, stacked ? 1 : textH / 2 + 1, 52, stacked ? textH : 23, 15, Muted);
                 for (int j = 0; j < 2; j++)
                 {
-                    double at = j * legend / 2;
+                    double cell = (legend - summary) / 2, at = summary + j * cell;
                     string color = j == 0 ? Blue : Orange;
-                    line.At(Icon(j == 0 ? "\uE74B" : "\uE74A", mini ? 14 : 18, color), at, h / 2 + 2, 18, 27);
-                    _numbers[3 + j] = line.Label("...", at + 18, h / 2, legend / 2 - 18, 30, mini ? 17 : 22, color, true);
+                    line.At(Icon(j == 0 ? "\uE74B" : "\uE74A", 16, color), at, 0, 18, textH);
+                    _numbers[3 + j] = line.Label("...", at + 18, 0, cell - 18, textH, small ? 18 : 20, color, true);
                 }
             }
-            _plots[i] = line.At(new Canvas(), legend + 13, 6, w - legend - (_compact ? 36 : 16), h - 12);
+            _plots[i] = stacked ? line.At(new Canvas(), 0, 35, w, h - 41)
+                : line.At(new Canvas(), legend + 9, 8, w - legend - (_compact ? 39 : 9), h - 16);
             idx++;
         }
         UpdateMeters(false);
@@ -142,18 +145,18 @@ internal sealed partial class MainWindow
             last = p;
         }
         End();
-        if (!dash) plot.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = area, Fill = Brush("18" + color), IsHitTestVisible = false });
+        if (!dash) plot.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = area, Fill = Brush("11" + color), IsHitTestVisible = false });
         var line = new Microsoft.UI.Xaml.Shapes.Path
         {
             Data = geometry,
             Stroke = Brush(color),
-            StrokeThickness = dash ? 2.8 : 3.3,
+            StrokeThickness = dash ? 1.55 : 2,
             StrokeLineJoin = PenLineJoin.Round,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
             IsHitTestVisible = false
         };
-        if (dash) line.StrokeDashArray = new DoubleCollection { 3, 2 };
+        if (dash) line.StrokeDashArray = new DoubleCollection { 4, 3 };
         plot.Children.Add(line);
     }
 
@@ -205,17 +208,19 @@ internal sealed partial class MainWindow
         var graph = _powerPlot;
         graph.Children.Clear();
         var now = DateTimeOffset.Now;
-        var buckets = new Dictionary<int, double>();
+        var buckets = new Dictionary<int, (double Sum, int Count)>();
         DateTimeOffset? prev = null;
         // One point per pixel column keeps the cost bounded as the hour fills.
         foreach (var p in _history.Samples)
         {
             int col = (int)Math.Round(graph.Width * (1 - (now - p.At).TotalHours));
             if (col < 0 || col > graph.Width) continue;
-            if (prev != null && (p.At - prev.Value).TotalSeconds > 8) buckets[col - 1] = double.NaN;
-            buckets[col] = p.Watts; prev = p.At;
+            if (prev != null && (p.At - prev.Value).TotalSeconds > 8) buckets[col - 1] = (double.NaN, 1);
+            var cell = buckets.GetValueOrDefault(col);
+            buckets[col] = (cell.Sum + p.Watts, cell.Count + 1); prev = p.At;
         }
-        double max = Math.Max(1, buckets.Values.Where(double.IsFinite).DefaultIfEmpty().Max() * 1.05);
-        Draw(graph, buckets.OrderBy(k => k.Key).Select(k => new Point(k.Key, graph.Height - 3 - k.Value / max * (graph.Height - 6))), Teal);
+        var samples = buckets.OrderBy(k => k.Key).Select(k => new Point(k.Key, k.Value.Sum / k.Value.Count)).ToArray();
+        double max = Math.Max(1, samples.Select(p => p.Y).Where(double.IsFinite).DefaultIfEmpty().Max() * 1.05);
+        Draw(graph, samples.Select(p => new Point(p.X, graph.Height - 3 - p.Y / max * (graph.Height - 6))), Teal);
     }
 }

@@ -78,6 +78,7 @@ internal sealed partial class MainWindow : Window
         }
         _screen = new Viewbox { Stretch = Stretch.Uniform, Child = _stage };
         _root = new Grid { Children = { _screen } };
+        _root.RequestedTheme = PreferredTheme;
         _stage.At(_toast, 440, 605, 1040, 80); _toast.Show(false); Canvas.SetZIndex(_toast, 100);
         Content = _root;
         _root.KeyDown += OnKey;
@@ -96,7 +97,7 @@ internal sealed partial class MainWindow : Window
             _closed = true; _clock.Stop(); _life.Cancel(); _speech.Dispose(); StopServices();
         };
         TargetDisplay();
-        if (App.Testing) AppWindow.ResizeClient(new SizeInt32(1280, 480));
+        if (App.Testing) AppWindow.ResizeClient(new SizeInt32(1920, 720));
     }
 
     // Some WinAppSDK versions expose IVectorView but no IIterable for this collection.
@@ -144,6 +145,12 @@ internal sealed partial class MainWindow : Window
         else return;
         e.Handled = true;
     }
+    ElementTheme PreferredTheme => _prefs.Appearance switch
+    {
+        "Light" => ElementTheme.Light,
+        "Dark" => ElementTheme.Dark,
+        _ => ElementTheme.Default
+    };
     void Theme()
     {
         Dark = _root.ActualTheme == ElementTheme.Dark;
@@ -212,7 +219,7 @@ internal sealed partial class MainWindow : Window
             }
             frame.Show(true);
             frame.IsHitTestVisible = _draft == null;
-            frame.Background = Brush(i == 0 ? (Dark ? "212327" : "2B2D31") : i == 5 && _compact ? Bg : Card);
+            frame.Background = Brush(i == 0 ? SunnoFace : i == 5 && _compact ? Bg : Card);
             _panels[i].Width = b.Width; _panels[i].Height = b.Height;
             _panels[i].Clip = new RectangleGeometry { Rect = new(0, 0, b.Width, b.Height) };
             if (animate && Motion) Move(frame, old.GetValueOrDefault(i), b);
