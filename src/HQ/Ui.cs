@@ -9,6 +9,7 @@ global using Microsoft.UI.Xaml.Shapes;
 global using Windows.Foundation;
 global using Windows.System;
 global using static HQ.Ui;
+global using Mark = HQ.CardHeader.Mark;
 global using Path = System.IO.Path;
 using Windows.UI;
 using Microsoft.UI.Text;

@@ -159,27 +159,26 @@ internal sealed partial class MainWindow
     bool _modelRequest, _captionLayout;
     static readonly string[] Sources = ["Microphone", "PC audio", "Both"];
 
-    void CaptionHeading(Canvas c, double width, SpeechModel model)
+    void CaptionHeading(Canvas c, double width, double top)
     {
-        bool narrow = width < 478;
-        double inset = Listening ? 34 : 22, y = Listening ? 29 : 16;
-        double mark = narrow ? 44 : 56;
-        c.At(SunnoMark(), inset - 4, y + (62 - mark) / 2, mark, mark);
-        double start = inset + mark + 7;
-        c.Label("Live Captions", start, y - 2, 213, 37, narrow ? 24 : 28, Ink, true);
-        var credit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        credit.Children.Add(Text("powered by", 17, Muted)); credit.Children.Add(Text("Sunno", 17, SunnoText, true));
-        c.At(new Grid { Children = { credit } }, start + 1, y + 34, 181, 25);
-        if (Listening) return;
-        double size = narrow ? 117 : Math.Min(width - 286, 230);
-        var choose = Btn("Choose speech model", () => { _modelRequest = false; CaptionsTile(); Settings(CaptionPage); }, bg: Clear);
-        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        string name = narrow ? model.Title.Replace("Whisper ", "").Replace("Distil Large v3", "Distil v3") : model.Title;
-        stack.Children.Add(Text(name, width < 520 ? 17 : 19, SunnoText, true));
-        stack.Children.Add(Icon("\uE70D", 15, SunnoText));
-        choose.Content = stack;
-        ToolTipService.SetToolTip(choose, "Speech model · " + model.Title);
-        c.At(choose, width - size - 13, y + 4, size, 54);
+        var head = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = Listening ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 13
+        };
+        var mark = SunnoMark();
+        mark.Width = mark.Height = 58;
+        head.Children.Add(mark);
+        var copy = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        copy.Children.Add(Text("Live Captions", 29, Ink, true));
+        var credit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        credit.Children.Add(Text("powered by", 18, Muted));
+        credit.Children.Add(Text("Sunno", 18, SunnoText, true));
+        copy.Children.Add(credit);
+        head.Children.Add(copy);
+        c.At(new Grid { Children = { head } }, Listening ? 35 : 0, top, Listening ? 316 : width, 66);
     }
 
     void CaptionsTile()
@@ -188,10 +187,11 @@ internal sealed partial class MainWindow
         _captionLayout = Listening;
         if (!_boxes.TryGetValue(0, out var b)) return;
         double w = b.Width, h = b.Height;
-        var model = SpeechModels.Find(Listening ? _speech.CurrentModel : _prefs.Model);
-        CaptionHeading(c, w, model);
+        double top = (h - 242) / 2;
+        CaptionHeading(c, w, Listening ? 29 : top);
         if (_modelRequest && !Listening)
         {
+            var model = SpeechModels.Find(_prefs.Model);
             double center = (h + 70) / 2;
             c.Label("Download " + model.Title + "?", 10, center - 83, w - 20, 43, w < 480 ? 21 : 28, Ink, true, TextAlignment.Center);
             c.Label($"About {model.Size}  ·  Runs on this PC", 8, center - 40, w - 16, 36, w < 480 ? 17 : 20, Muted, false, TextAlignment.Center);
@@ -199,9 +199,9 @@ internal sealed partial class MainWindow
             c.At(Btn("Download", () => { _prefs.ApprovedModels.Add(model.Id); _modelRequest = false; Save(); Listen(); }, size: 21, bg: Sunno, color: SunnoOn), w / 2 - 22, center + 16, 173, 60);
             return;
         }
-        double band = Math.Min(454, w - 40);
-        double centerY = h / 2 + 20;
-        double x = Listening ? w - band - 246 : (w - band) / 2, y = Listening ? 31 : centerY + 42;
+        double band = Math.Min(Listening ? 444 : 416, w - 48);
+        double x = (w - band) / 2;
+        double y = Listening ? 31 : top + 180;
         if (Listening)
         {
             var stop = c.At(Btn("Stop", StopListening, size: 30, bg: Sunno, color: SunnoOn), w - 218, 26, 182, 72);
@@ -209,20 +209,19 @@ internal sealed partial class MainWindow
             var square = Round(SunnoOn, 5); square.Width = square.Height = 22;
             ((StackPanel)stop.Content).Children.Insert(0, square);
             var lines = new StackPanel { Spacing = 19, VerticalAlignment = VerticalAlignment.Bottom };
-            _prior = Text("", 38, Muted); _prior.TextWrapping = TextWrapping.Wrap;
+            _prior = Text("", 43, Muted); _prior.TextWrapping = TextWrapping.Wrap;
             _speechText = Text("", 59, Ink, true); _speechText.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetLiveSetting(_speechText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
             lines.Children.Add(_prior); lines.Children.Add(_speechText);
-            lines.MinHeight = h - 169;
-            _scroll = c.At(Scroll(lines), 40, 125, w - 80, h - 155);
+            var reading = new Grid { MinHeight = h - 162, Children = { lines } };
+            _scroll = c.At(Scroll(reading), 40, 122, w - 80, h - 162);
             UpdateWords();
         }
         else
         {
-            double width = Math.Min(344, w * .81);
             var listen = Btn("Listen", Listen, "\uE720", 34, Sunno, SunnoOn);
-            listen.CornerRadius = new(45);
-            c.At(listen, (w - width) / 2, centerY - 63, width, 83);
+            listen.CornerRadius = new(40);
+            c.At(listen, x, top + 86, band, 78);
         }
         c.At(Round(SunnoPad, 33), x, y, band, 62);
         double[] fractions = [.414, .344, .242];
@@ -237,7 +236,7 @@ internal sealed partial class MainWindow
                 _prefs.Source = source; Save();
                 if (Listening) _speech.Start(source, _speech.CurrentModel);
                 CaptionsTile();
-            }, size: Math.Min(22, band / 18.8), bg: on ? (Dark ? "41665C" : "FFFFFF") : SunnoPad, color: on ? (Dark ? White : SunnoText) : Muted);
+            }, size: Math.Min(21, band / 18.8), bg: on ? (Dark ? "41665C" : "FFFFFF") : SunnoPad, color: on ? (Dark ? White : SunnoText) : Muted);
             c.At(button, at, y + 5, width, 52);
             at += width;
         }

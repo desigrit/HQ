@@ -13,7 +13,9 @@ internal sealed partial class MainWindow
     DateTimeOffset _lastGood;
     DateTimeOffset? _inspecting;
     string _powerMessage = "";
-    TextBlock? _watt, _readingTime;
+    Microsoft.UI.Xaml.Documents.Run? _watt;
+    TextBlock? _readingTime;
+    Ellipse? _powerLive;
     Canvas? _powerPlot;
     Border? _cursor;
     DateTimeOffset _lastMetrics;
@@ -33,8 +35,8 @@ internal sealed partial class MainWindow
         var c = _panels[5]; c.Children.Clear(); Array.Clear(_plots); Array.Clear(_numbers);
         if (!_boxes.TryGetValue(5, out var b)) return;
         int count = _prefs.Meters.Count(x => x);
-        double margin = _compact ? 10 : b.Width < 430 ? 18 : 24, top = _compact ? 3 : 54;
-        if (!_compact) c.Label("Performance", margin, 10, b.Width - 2 * margin, 42, 24, Ink, true);
+        double margin = _compact ? 10 : b.Width < 430 ? 18 : 24, top = _compact ? 3 : 59;
+        if (!_compact) c.Heading(Mark.Pulse, "Performance", b.Width);
         double w = (b.Width - 2 * margin) / (_compact ? count : 1);
         double h = (b.Height - top - (_compact ? 3 : 14)) / (_compact ? 1 : count);
         int idx = 0;
@@ -72,7 +74,7 @@ internal sealed partial class MainWindow
                     double cell = (legend - summary) / 2, at = summary + j * cell;
                     string color = j == 0 ? Blue : Orange;
                     line.At(Icon(j == 0 ? "\uE74B" : "\uE74A", 16, color), at, 0, 18, textH);
-                    _numbers[3 + j] = line.Label("...", at + 18, 0, cell - 18, textH, small ? 18 : 20, color, true);
+                    _numbers[3 + j] = line.Label("...", at + 21, 0, cell - 21, textH, small ? 18 : 20, color, true);
                 }
             }
             _plots[i] = stacked ? line.At(new Canvas(), 0, 35, w, h - 41)
@@ -145,7 +147,13 @@ internal sealed partial class MainWindow
             last = p;
         }
         End();
-        if (!dash) plot.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = area, Fill = Brush("11" + color), IsHitTestVisible = false });
+        if (!dash)
+        {
+            var wash = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
+            wash.GradientStops.Add(new GradientStop { Color = Brush("23" + color).Color, Offset = 0 });
+            wash.GradientStops.Add(new GradientStop { Color = Brush("02" + color).Color, Offset = 1 });
+            plot.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = area, Fill = wash, IsHitTestVisible = false });
+        }
         var line = new Microsoft.UI.Xaml.Shapes.Path
         {
             Data = geometry,
@@ -165,16 +173,21 @@ internal sealed partial class MainWindow
         var c = _panels[3]; c.Children.Clear(); _watt = null; _inspecting = null; _powerPlot = null;
         if (!_boxes.TryGetValue(3, out var b)) return;
         double w = b.Width, h = b.Height;
-        c.Label("Shelly power", 24, 10, w - 48, 42, 24, Ink, true);
+        c.Heading(Mark.Plug, "Shelly power", w, 115);
         if (_prefs.Plug.Length == 0)
         {
             Empty(c, b, "Connect your smart plug", "Set up Shelly", 3, "\uE945");
             return;
         }
-        _watt = c.Label("...", 24, 51, w - 48, 75, 56, Ink, true);
-        _readingTime = c.Label("Reading plug", 25, 123, w - 50, 32, 19, Muted);
-        _powerPlot = c.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 24, 157, w - 48, h - 205);
-        _cursor = c.At(Round(Teal, 1), 0, 157, 2, h - 205);
+        double top = h > 400 ? 187 : 148;
+        var reading = c.Label("", 24, 59, w - 48, top - 63, h > 400 ? 84 : w < 430 ? 53 : 62, Ink, true);
+        _watt = new Microsoft.UI.Xaml.Documents.Run { Text = "..." };
+        reading.Inlines.Add(_watt);
+        reading.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " W", FontSize = h > 400 ? 41 : 30, Foreground = Brush(Muted) });
+        _readingTime = c.Label("", w - 142, 13, 118, 40, 18, Muted, false, TextAlignment.Right);
+        _powerLive = c.At(new Ellipse { Fill = Brush(Sunno) }, w - 72, 29, 9, 9);
+        _powerPlot = c.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 24, top, w - 48, h - top - 48);
+        _cursor = c.At(Round(Teal, 1), 0, top, 2, h - top - 48);
         _cursor.IsHitTestVisible = false; _cursor.Show(false);
         c.Label("1h ago", 24, h - 43, 110, 34, 17, Muted);
         c.Label("30m", w / 2 - 40, h - 43, 80, 34, 17, Muted, false, TextAlignment.Center);
@@ -197,9 +210,12 @@ internal sealed partial class MainWindow
     {
         if (_watt == null) return;
         var sample = _inspecting is { } time ? _history.Inspect(time) : _history.Samples.LastOrDefault();
-        _watt.Text = sample != null && double.IsFinite(sample.Watts) ? $"{sample.Watts:0.#} W" : "··· W";
-        _readingTime!.Text = _inspecting?.ToString("t") ?? (_powerMessage.Length > 0 ? _powerMessage :
-            sample == null ? "Connecting" : "Live   ·   Last hour");
+        _watt.Text = sample != null && double.IsFinite(sample.Watts) ? $"{sample.Watts:0.#}" : "···";
+        bool live = _inspecting == null && _powerMessage.Length == 0 && sample != null;
+        _powerLive!.Show(live);
+        _readingTime!.Text = _inspecting?.ToString("t") ?? (live ? "Live" : _powerMessage.Length == 0 ? "Connecting" :
+            _lastGood == default ? "Offline" : $"Last {_lastGood:t}");
+        _readingTime.Named(_powerMessage.Length == 0 ? _readingTime.Text : _powerMessage);
     }
     void UpdatePower()
     {
@@ -212,5 +228,11 @@ internal sealed partial class MainWindow
         double max = Math.Max(1, samples.Select(p => p.Watts).Where(double.IsFinite).DefaultIfEmpty().Max() * 1.05);
         Draw(graph, samples.Select(p => new Point(graph.Width * (1 - (now - p.At).TotalHours),
             graph.Height - 3 - p.Watts / max * (graph.Height - 6))), Teal);
+        if (samples.LastOrDefault() is { } last && double.IsFinite(last.Watts))
+        {
+            var point = graph.At(new Ellipse { Fill = Brush(Teal), Stroke = Brush(Card), StrokeThickness = 2 },
+                graph.Width * (1 - (now - last.At).TotalHours) - 6, graph.Height - 9 - last.Watts / max * (graph.Height - 6), 12, 12);
+            point.IsHitTestVisible = false;
+        }
     }
 }

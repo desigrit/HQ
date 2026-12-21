@@ -44,7 +44,9 @@ internal sealed partial class MainWindow
             if (!_modelInfo.Select(m => m.Id).Order().SequenceEqual(SpeechModels.All.Select(m => m.Id).Order()) ||
                 _modelInfo.Count(m => m.Recommended) != 1) throw new Exception("Model catalog mismatch");
             _modelInfo = _modelInfo.Select(s => s with { Ready = false }).ToArray();
-            await Press(_panels[0], "Choose speech model");
+            if (_panels[0].Children.OfType<Button>().Count() != 4) throw new Exception("Dashboard controls");
+            await Press(_bar, "Settings");
+            await Press(_settings!, "Captions");
             if (_page != CaptionPage) throw new Exception("Model picker");
             await Press((Canvas)_options!.Children[5], "Whisper Small, 490 MB");
             if (_prefs.Model != "small") throw new Exception("Remember model selection");

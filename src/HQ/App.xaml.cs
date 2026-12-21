@@ -177,7 +177,7 @@ internal sealed partial class MainWindow : Window
         int h = _compact ? _boxes[5].Height + 8 : 84;
         c.Place(0, 0, 1920, h);
         _time = c.Label(DateTime.Now.ToString("HH:mm"), 30, _compact ? 4 : 0, 115, _compact ? 44 : h, 36, Ink, true);
-        _date = c.Label(DateTime.Now.ToString("ddd, MMM d"), _compact ? 30 : 149, _compact ? 45 : 0, _compact ? 153 : 300, _compact ? 32 : h, _compact ? 18 : 22, Muted);
+        _date = c.Label(DateTime.Now.ToString("ddd, MMM d"), _compact ? 30 : 139, _compact ? 45 : 3, _compact ? 153 : 300, _compact ? 32 : h, _compact ? 18 : 22, Muted);
         bool editing = _draft != null;
         if (editing)
         {
@@ -185,11 +185,14 @@ internal sealed partial class MainWindow : Window
             c.At(Btn("Cancel", () => FinishEdit(false), bg: Clear), 1510, (h - 62) / 2, 132, 62);
         }
         var edit = ActionIcon(editing ? "Save tile sizes" : "Edit tile sizes", editing ? "\uE74E" : "\uE70F",
-            () => { if (_draft != null) FinishEdit(true); else BeginEdit(); }, 28, editing ? Accent : Clear, editing ? Black : Ink);
+            () => { if (_draft != null) FinishEdit(true); else BeginEdit(); }, 25, editing ? Accent : Card, editing ? Black : Ink);
         edit.IsEnabled = !Listening && Tiles.Count(t => t.Enabled) > 1;
         edit.Opacity = edit.IsEnabled ? 1 : .4;
-        c.At(edit, 1650, (h - 64) / 2, 64, 64);
-        c.At(Btn("Settings", () => Settings(0), "\uE713", 25, Clear), 1726, (h - 64) / 2, 176, 64).IsEnabled = !editing;
+        edit.CornerRadius = new(29);
+        c.At(edit, 1654, (h - 58) / 2, 58, 58);
+        var settings = Btn("Settings", () => Settings(0), "\uE713", 23, Card);
+        settings.CornerRadius = new(29);
+        c.At(settings, 1724, (h - 58) / 2, 178, 58).IsEnabled = !editing;
     }
 
     void Relayout(bool animate = true)

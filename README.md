@@ -15,7 +15,7 @@ The portable build targets Windows 10 version 2004 or newer and Windows 11. It i
 
 ### Live Captions
 
-Tap the model name on the Live Captions tile or open **Settings > Captions**. Choose a model, then tap **Listen**. HQ asks before downloading a new model and remembers your choice. The picker shows estimated delay, download size and Sunno’s recommendation for this PC. A change during listening takes effect the next time you tap Listen.
+Open **Settings > Captions** to choose a speech model. The picker shows estimated delay, download size and Sunno’s recommendation for this PC. HQ remembers the choice and asks before downloading a new model. A change during listening takes effect the next time you tap **Listen**.
 
 Whisper Base is the lightweight default. On x64, try **Whisper Small** for a step up in accuracy, **Distil Large v3** for English, or **Whisper Large v3** for multilingual speech and varied accents. Larger models use more memory and can take longer to keep up. The ARM64 package offers Whisper Base and Tiny. Both packages also support Zipformer for streaming English.
 
