@@ -1,0 +1,113 @@
+name: Windows
+on:
+  push:
+    branches: [main, 'feature/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  speech-lifetime:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/cache@v4
+        with:
+          path: .engine
+          key: sunno-1.0.99-x64
+      - name: Synthesize speech for the private pipe
+        shell: powershell
+        run: ./build/voice.ps1
+      - name: Verify a warm restart and a full five-minute idle timeout
+        shell: pwsh
+        run: |
+          dotnet publish tests/HQ.Tests.csproj -c Release -o artifacts/lifetime
+          ./build/engine.ps1 -Destination artifacts/lifetime
+          $backend = "artifacts/lifetime/backend"
+          Copy-Item "$backend/hq_speech.py" "$backend/adapter.py"
+          Copy-Item tests/pipe_capture.py "$backend/hq_speech.py"
+          Copy-Item speech.wav "$backend/speech.wav"
+          dotnet artifacts/lifetime/HQ.Tests.dll --speech-lifetime
+
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Logic, recorded device responses and Windows counters
+        run: dotnet run --project tests/HQ.Tests.csproj -c Release -- --ci-sensors
+      - uses: actions/cache@v4
+        with:
+          path: .engine
+          key: sunno-1.0.99-x64
+      - name: Verify speech runtime
+        shell: pwsh
+        run: |
+          ./build/engine.ps1
+          ./artifacts/win-x64/backend/python/python.exe -u ./artifacts/win-x64/backend/hq_speech.py --check
+      - name: Publish native dashboard
+        run: dotnet publish src/HQ/HQ.csproj -c Release -r win-x64 -o artifacts/win-x64
+      - name: Exercise WinUI on the isolated runner
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          ./build/smoke.ps1
+      - name: Collect diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard
+          path: diagnostics/
+          retention-days: 4
+      - name: Synthesize a test phrase to a file
+        shell: powershell
+        run: ./build/voice.ps1
+      - name: Verify caption recognition on an isolated audio sample
+        run: ./artifacts/win-x64/backend/python/python.exe -u tests/verify_speech.py
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HF_HUB_DISABLE_XET: "1"
+      - name: Package x64
+        if: github.ref == 'refs/heads/main'
+        run: ./build/package.ps1 -Architecture x64
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: HQ-x64
+          path: artifacts/HQ-*-win-x64.zip
+          compression-level: 0
+          retention-days: 4
+
+  arm64:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Cross-publish ARM64
+        run: dotnet publish src/HQ/HQ.csproj -c Release -r win-arm64 -o artifacts/win-arm64
+      - uses: actions/cache@v4
+        with:
+          path: .engine
+          key: sunno-1.0.99-arm64
+      - name: Prepare ARM64 speech runtime
+        run: ./build/engine.ps1 -Architecture arm64
+      - name: Package ARM64
+        if: github.ref == 'refs/heads/main'
+        run: ./build/package.ps1 -Architecture arm64
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: HQ-arm64
+          path: artifacts/HQ-*-win-arm64.zip
+          compression-level: 0
+          retention-days: 4
