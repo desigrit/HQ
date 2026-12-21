@@ -35,8 +35,9 @@ internal sealed class BranchArt : IDisposable
     readonly Dictionary<Color, CanvasRadialGradientBrush> _spots = [];
     readonly Dictionary<Color, CanvasImageBrush> _edges = [];
     readonly List<IDisposable> _owned = [];
-    readonly (CanvasGeometry Path, float Length, double Phase)[] _routes;
-    readonly Color _gold, _amber, _hot, _base;
+    readonly Branch[] _routes;
+    readonly Color _gold, _amber, _hot, _base, _node;
+    readonly Vector2 _scale;
     readonly float _width, _height;
 
     static Color Rgb(uint rgb, float opacity = 1) => Color.FromArgb((byte)Round(Math.Clamp(opacity, 0, 1) * 255),
@@ -54,21 +55,18 @@ internal sealed class BranchArt : IDisposable
     {
         _device = device;
         _width = width; _height = height;
+        _scale = new(width / 460f, height / 302f);
         _gold = Rgb(dark ? 0xffd06bu : 0xc28100u);
         _amber = Rgb(dark ? 0xffb431u : 0xc67300u);
         _hot = Rgb(dark ? 0xfff3bau : 0x995000u);
         _base = Rgb(dark ? 0x27292du : 0xfafaf9u);
+        _node = dark ? Rgb(0x352f26) : _base;
         _clip = Own(CanvasGeometry.CreateRoundedRectangle(device, 0, 0, width, height, 32, 32));
         _round = Own(new CanvasStrokeStyle { StartCap = CanvasCapStyle.Round, EndCap = CanvasCapStyle.Round, LineJoin = CanvasLineJoin.Round });
         _trail = Own(new CanvasLinearGradientBrush(device, [Stop(0, Rgb(0xffad16, 0)),
             Stop(.65f, Rgb(0xffc041, .627f)), Stop(1, dark ? Rgb(0xffedaf) : _hot)]));
         _shade = Own(new CanvasRadialGradientBrush(device, [Stop(0, _base), Stop(.52f, _base), Stop(1, Alpha(_base, 0))]));
-        _routes = Tracks.Select((points, i) =>
-        {
-            var curve = Own(Route(points));
-            double phase = Fract(Math.Sin((i + 12) * 78.233 + 4.34) * 43758.5453);
-            return (curve, curve.ComputePathLength(), phase);
-        }).ToArray();
+        _routes = Tracks.Select(Route).ToArray();
     }
 
     T Own<T>(T resource) where T : IDisposable { _owned.Add(resource); return resource; }
@@ -78,19 +76,48 @@ internal sealed class BranchArt : IDisposable
         _owned.Clear();
     }
 
-    CanvasGeometry Route(Vector2[] points)
+    // Cache the distance table once, rather than flattening and measuring a Direct2D
+    // geometry for every sample of every moving pulse.
+    sealed record Branch(CanvasGeometry Path, Vector2[] Points, float[] Distance, double Phase)
+    {
+        public Vector2 At(float position)
+        {
+            int i = Array.BinarySearch(Distance, position);
+            if (i >= 0) return Points[i];
+            i = ~i;
+            return Vector2.Lerp(Points[i-1], Points[i], (position-Distance[i-1])/(Distance[i]-Distance[i-1]));
+        }
+    }
+
+    Branch Route(Vector2[] points, int index)
     {
         static Vector2 Toward(Vector2 a, Vector2 b) => Vector2.Lerp(a, b, Min(.46f, 23 / Vector2.Distance(a,b)));
-        using var path = new CanvasPathBuilder(_device);
-        path.BeginFigure(points[0]);
+        var vertices = new Vector2[2+(points.Length-2)*13];
+        vertices[0] = points[0];
+        int n = 1;
         for (int i = 1; i < points.Length - 1; i++)
         {
-            path.AddLine(Toward(points[i], points[i-1]));
-            path.AddQuadraticBezier(points[i], Toward(points[i], points[i+1]));
+            var a = Toward(points[i], points[i-1]);
+            var b = Toward(points[i], points[i+1]);
+            for (int j = 0; j <= 12; j++)
+            {
+                float t = j/12f, u = 1-t;
+                vertices[n++] = u*u*a + 2*u*t*points[i] + t*t*b;
+            }
         }
-        path.AddLine(points[^1]);
+        vertices[^1] = points[^1];
+        using var path = new CanvasPathBuilder(_device);
+        var distances = new float[vertices.Length];
+        path.BeginFigure(vertices[0]*_scale);
+        for (int i = 1; i < vertices.Length; i++)
+        {
+            distances[i] = distances[i-1] + Vector2.Distance(vertices[i-1], vertices[i]);
+            path.AddLine(vertices[i]*_scale);
+        }
         path.EndFigure(CanvasFigureLoop.Open);
-        return CanvasGeometry.CreatePath(path);
+        for (int i = 0; i < vertices.Length; i++) vertices[i] *= _scale;
+        return new(Own(CanvasGeometry.CreatePath(path)), vertices, distances,
+            Fract(Math.Sin((index + 12) * 78.233 + 4.34) * 43758.5453));
     }
 
     static void Ellipse(CanvasDrawingSession ds, CanvasRadialGradientBrush brush, float x, float y, float rx, float ry, float opacity)
@@ -108,17 +135,18 @@ internal sealed class BranchArt : IDisposable
 
     void Pulse(CanvasDrawingSession ds, int i, float phase, float tail, float width, float opacity)
     {
-        var (path, length, _) = _routes[i];
+        var path = _routes[i];
+        float length = path.Distance[^1];
         float distance = phase * (length + tail) - tail * .32f;
         if (distance <= 0) return;
         float start = Max(0, distance - tail), end = Min(length, distance);
         float fade = opacity * Min(end / 14, 1 - (distance - end) / tail);
         // Distance along the curve keeps each spark moving evenly through forks and tight bends.
-        var a = path.ComputePointOnPath(start);
-        var b = path.ComputePointOnPath(end);
+        var a = path.At(start);
+        var b = path.At(end);
         using var section = new CanvasPathBuilder(_device);
         section.BeginFigure(a);
-        for (int j = 1; j < 18; j++) section.AddLine(path.ComputePointOnPath(start + (end - start) * j / 18));
+        for (int j = 1; j < 18; j++) section.AddLine(path.At(start + (end - start) * j / 18));
         section.AddLine(b); section.EndFigure(CanvasFigureLoop.Open);
         using var ray = CanvasGeometry.CreatePath(section);
         _trail.StartPoint = a; _trail.EndPoint = b;
@@ -137,28 +165,28 @@ internal sealed class BranchArt : IDisposable
 
     void Branches(CanvasDrawingSession ds, double time, float alpha)
     {
-        ds.Transform = Matrix3x2.CreateScale(_width / 460, _height / 302);
+        ds.Transform = Matrix3x2.CreateScale(_scale);
         float t = (float)time;
         Spot(ds, 220+62*Sin(t*1.26f), 119, 192, 183, Rgb(0x995008), .24f*alpha);
         Spot(ds, 168, 210+38*Cos(t*1.57f), 122, 165, Rgb(0xffad17), .08f*alpha);
+        ds.Transform = Matrix3x2.Identity;
         for (int i = 0; i < _routes.Length; i++)
         {
-            var (path, _, phase) = _routes[i];
+            var route = _routes[i];
             bool major = i % 3 == 0, fine = i % 2 == 1;
-            ds.DrawGeometry(path, Alpha(fine ? _amber : _gold, (major ? .27f : .17f)*alpha), fine ? .95f : 1.45f, _round);
-            Pulse(ds, i, Fract(time * (.285 + i * .006) + phase), 95, major ? 1.85f : 1.29f, .92f*alpha);
-            if (major) Pulse(ds, i, Fract(time * .285 + phase + .54), 60, 1.3f, .76f*alpha);
+            ds.DrawGeometry(route.Path, Alpha(fine ? _amber : _gold, (major ? .27f : .17f)*alpha), fine ? .95f : 1.45f, _round);
+            Pulse(ds, i, Fract(time * (.285 + i * .006) + route.Phase), 95, major ? 1.85f : 1.29f, .92f*alpha);
+            if (major) Pulse(ds, i, Fract(time * .285 + route.Phase + .54), 60, 1.3f, .76f*alpha);
         }
         for (int i = 0; i < Nodes.Length; i++)
         {
-            var p = Nodes[i];
+            var p = Nodes[i]*_scale;
             float glow = Pow(.5f + .5f * Cos(3*t-i*1.47f), 3);
             Spot(ds, p.X, p.Y, 19, 19, _amber, .32f*glow*alpha);
-            ds.FillCircle(p, 3.4f, Alpha(_base, alpha));
+            ds.FillCircle(p, 3.4f, Alpha(_node, alpha));
             ds.DrawCircle(p, 3.3f, Alpha(_amber, alpha), 1.25f);
             ds.FillCircle(p, 2.25f, Alpha(_hot, glow*alpha));
         }
-        ds.Transform = Matrix3x2.Identity;
     }
 
     // A small cached angular texture supplies the two light peaks. Only its transform

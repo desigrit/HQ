@@ -1,3 +1,4 @@
+using Microsoft.Graphics.Canvas.UI;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using System.Diagnostics;
 
@@ -16,14 +17,14 @@ internal sealed class BranchFlow : IDisposable
     float _rowHeight;
     bool _dark;
     Build? _result;
-    double _last, _completed;
+    double _nextFrame, _completed;
     public int Frames { get; private set; }
     public bool Finishing => _result != null;
 
     public BranchFlow(Grid host, Action onDone)
     {
         _host = host; _onDone = onDone;
-        _surface.CreateResources += (_, _) => ReleaseArt();
+        _surface.CreateResources += CreateResources;
         _surface.Draw += Draw;
         _host.Children.Insert(0, _surface);
         CompositionTarget.Rendering += Render;
@@ -42,10 +43,12 @@ internal sealed class BranchFlow : IDisposable
     {
         double now = _clock.Elapsed.TotalSeconds;
         if (_result != null && now - _completed >= 1.52) { _onDone(); return; }
-        if (now - _last < 1d / 65) return;
-        _last = now;
+        if (now + .001 < _nextFrame) return;
+        _nextFrame = Math.Max(_nextFrame + 1d / 60, now);
         _surface.Invalidate();
     }
+
+    void CreateResources(CanvasControl sender, CanvasCreateResourcesEventArgs args) => ReleaseArt();
 
     void Draw(CanvasControl sender, CanvasDrawEventArgs args)
     {
@@ -64,6 +67,7 @@ internal sealed class BranchFlow : IDisposable
     public void Dispose()
     {
         CompositionTarget.Rendering -= Render;
+        _surface.CreateResources -= CreateResources;
         _surface.Draw -= Draw;
         _host.Children.Remove(_surface);
         _surface.RemoveFromVisualTree();

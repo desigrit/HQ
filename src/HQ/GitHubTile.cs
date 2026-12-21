@@ -53,6 +53,28 @@ internal sealed partial class MainWindow
         CardNotice(Layout.GitHub, "Could not open GitHub.");
     }
 
+    static void BuildResultMark(Canvas line, string color, bool failed, bool animate)
+    {
+        // Draw each segment from its start point, including the short first leg of the check.
+        void Segment(double x, double y, double endX, double endY, int delay, int duration)
+        {
+            var stroke = new Line { X1 = x, Y1 = y, X2 = animate ? x : endX, Y2 = animate ? y : endY,
+                Stroke = Brush(color), StrokeThickness = 1.8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            line.At(stroke, 8, (line.Height - 20)/2, 20, 20);
+            if (!animate) return;
+            var draw = new Storyboard { BeginTime = TimeSpan.FromMilliseconds(delay) };
+            foreach (var (property, value) in new[] { ("X2", endX), ("Y2", endY) })
+            {
+                var movement = new DoubleAnimation { To = value, Duration = TimeSpan.FromMilliseconds(duration), EnableDependentAnimation = true };
+                Storyboard.SetTarget(movement, stroke); Storyboard.SetTargetProperty(movement, property);
+                draw.Children.Add(movement);
+            }
+            draw.Begin();
+        }
+        if (failed) { Segment(5,5,15,15,0,160); Segment(15,5,5,15,150,170); }
+        else { Segment(3,10,7.7,14.6,0,118); Segment(7.7,14.6,17.4,4.6,118,202); }
+    }
+
     void GitHubTile(Build? finished = null)
     {
         var c = _panels[Layout.GitHub]; c.Children.Clear();
@@ -98,8 +120,6 @@ internal sealed partial class MainWindow
             var run = data.Runs[i];
             string color = run.Active ? MemoryColor : run.Status == "success" ? Teal :
                 run.Failed ? (Dark ? "FF9B84" : Orange) : Muted;
-            string glyph = run.Active ? "\uE823" : run.Status == "success" ? "\uE73E" :
-                run.Status == "failure" ? "\uE711" : "\uE946";
             string project = run.Repo.Split('/')[1];
             string description = $"{run.Repo}, {run.Workflow}, {run.Branch}, {run.Label}";
             var btn = c.At(Btn(description, () => _ = OpenBuild(run), bg: Clear), margin - 8, top + i * rowH, w + 16, rowH);
@@ -107,12 +127,13 @@ internal sealed partial class MainWindow
             var line = new Canvas { Width = w + 16, Height = rowH };
             double right = slim ? 86 : 103;
             if (animate && run.Building)
-                line.At(Art(new MotionArt.Building { Color_FFFFFF = Brush(color).Color }, 20, 20, true), 8, (rowH - 20)/2, 20, 20);
-            else
             {
-                var icon = line.At(Icon(glyph, slim ? 17 : 19, color), 6, 0, 24, rowH);
-                if (animate && run == finished) Animate(icon, "Opacity", 0, 1, 320);
+                line.At(Art(new MotionArt.Building { Color_FFFFFF = Brush(color).Color }, 20, 20, true), 8, (rowH - 20)/2, 20, 20);
+                line.At(new Ellipse { Fill = Brush(color) }, 15.6, rowH/2 - 2.4, 4.8, 4.8);
             }
+            else if (run.Failed || run.Status == "success")
+                BuildResultMark(line, color, run.Failed, animate && run == finished);
+            else line.At(Icon(run.Active ? "\uE823" : "\uE946", slim ? 17 : 19, color), 6, 0, 24, rowH);
             line.Label(project, 40, 0, w - right - 34, rowH - 19, slim ? 18 : 20, Ink, true);
             line.Label($"{run.Workflow} · {run.Branch}", 40, rowH - 25, w - right - 34, 22, slim ? 14 : 16, Muted);
             line.Label(run.Label, w + 8 - right, 0, right, rowH, slim ? 16 : 18, color, true, TextAlignment.Right);
