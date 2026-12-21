@@ -23,6 +23,10 @@ public sealed class Preferences
     public string Display { get; set; } = "";
     public bool FullScreen { get; set; } = true;
     public bool ModelApproved { get; set; }
+    public string Model { get; set; } = "base";
+    public HashSet<string> ApprovedModels { get; set; } = [];
+
+    public bool CanUseModel(string id) => ApprovedModels.Contains(id) || (id == "base" && ModelApproved);
 
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HQ");
     private static string FileName => Path.Combine(Folder, "settings.json");
@@ -36,6 +40,8 @@ public sealed class Preferences
                 || p.Bridge is null || p.HueKey is null || p.Plug is null || p.Certificate is null
                 || p.Location is { Name: null } or { Timezone: null }
                 || p.Pins is null || p.VlcPort is < 1 or > 65535) return new();
+            p.ApprovedModels ??= [];
+            p.Model = SpeechModels.Find(p.Model).Id;
             return p;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }

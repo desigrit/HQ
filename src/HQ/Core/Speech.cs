@@ -50,12 +50,58 @@ public sealed class Speech : IDisposable
     CancellationTokenSource? _idle;
     public Speech(Action<Action> post) => _post = post;
 
-    public void Start(int input)
+    public string CurrentModel { get; private set; } = "base";
+    string? _engineModel;
+
+    public void Start(int input, string model = "base")
     {
         _idle?.Cancel();
+        CurrentModel = SpeechModels.Find(model).Id;
         int id = Buffer.Start();
         Changed?.Invoke();
         _post(() => BeginCapture(id, input));
+    }
+
+    static ProcessStartInfo Adapter()
+    {
+        string root = Path.Combine(AppContext.BaseDirectory, "backend");
+        var info = new ProcessStartInfo(Path.Combine(root, "python", "python.exe"))
+        {
+            WorkingDirectory = root,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        info.ArgumentList.Add("-u"); info.ArgumentList.Add(Path.Combine(root, "hq_speech.py"));
+        info.Environment["Sunno_DATA_DIR"] = Path.Combine(Preferences.Folder, "Speech");
+        info.Environment["PYTHONNOUSERSITE"] = "1";
+        info.Environment["PYTHONPATH"] = root;
+        info.Environment["PYTHONUTF8"] = "1";
+        info.Environment["HF_HUB_DISABLE_TELEMETRY"] = "1";
+        info.Environment["HF_HUB_DISABLE_XET"] = "1";
+        return info;
+    }
+
+    public static async Task<ModelStatus[]> Catalog(CancellationToken token)
+    {
+        var info = Adapter();
+        info.ArgumentList.Add("--catalog");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(40));
+        using var worker = Process.Start(info)!;
+        try
+        {
+            worker.BeginErrorReadLine();
+            var data = await worker.StandardOutput.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
+            await worker.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<ModelStatus[]>(data, new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+        }
+        finally
+        {
+            if (!worker.HasExited) worker.Kill(true);
+        }
     }
 
     void BeginCapture(int id, int input)
@@ -63,31 +109,15 @@ public sealed class Speech : IDisposable
         if (Buffer.Session != id || !Buffer.Live) return;
         try
         {
-            if (_engine is not { HasExited: false })
+            if (_engineModel != CurrentModel || _engine is not { HasExited: false })
             {
                 Close();
-                string root = Path.Combine(AppContext.BaseDirectory, "backend");
-                var info = new ProcessStartInfo(Path.Combine(root, "python", "python.exe"))
-                {
-                    WorkingDirectory = root,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-                info.ArgumentList.Add("-u"); info.ArgumentList.Add(Path.Combine(root, "hq_speech.py"));
-                info.Environment["Sunno_DATA_DIR"] = Path.Combine(Preferences.Folder, "Speech");
-                info.Environment["PYTHONNOUSERSITE"] = "1";
-                info.Environment["PYTHONPATH"] = root;
-                info.Environment["PYTHONUTF8"] = "1";
-                info.Environment["HF_HUB_DISABLE_TELEMETRY"] = "1";
-                info.Environment["HF_HUB_DISABLE_XET"] = "1";
-                _engine = Process.Start(info)!;
+                _engine = Process.Start(Adapter())!;
+                _engineModel = CurrentModel;
                 _engine.BeginErrorReadLine();
                 _ = ReadAsync(_engine);
             }
-            _engine.StandardInput.WriteLine(JsonSerializer.Serialize(new { session = id, source = Inputs[input] }));
+            _engine.StandardInput.WriteLine(JsonSerializer.Serialize(new { session = id, source = Inputs[input], model = CurrentModel }));
         }
         catch (Exception e) { Fail(e is System.ComponentModel.Win32Exception ? "Speech runtime missing. Extract the complete release." : "Couldn’t start captions. Tap Listen to retry."); }
     }
@@ -132,7 +162,7 @@ public sealed class Speech : IDisposable
     }
     void Close()
     {
-        var p = _engine; _engine = null;
+        var p = _engine; _engine = null; _engineModel = null;
         if (p == null) return;
         try { if (!p.HasExited) p.Kill(true); }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)

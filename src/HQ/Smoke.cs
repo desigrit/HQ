@@ -37,15 +37,49 @@ internal sealed partial class MainWindow
                 await encoder.FlushAsync();
             }
             await Capture("first-run");
+            await Press(_panels[0], "Listen");
+            if (!_modelRequest || Listening) throw new Exception("First Listen needs approval");
+            await Press(_panels[0], "Cancel");
+            _modelInfo = await Speech.Catalog(Lifetime);
+            if (!_modelInfo.Select(m => m.Id).Order().SequenceEqual(SpeechModels.All.Select(m => m.Id).Order()) ||
+                _modelInfo.Count(m => m.Recommended) != 1) throw new Exception("Model catalog mismatch");
+            _modelInfo = _modelInfo.Select(s => s with { Ready = false }).ToArray();
+            if (_panels[0].Children.OfType<Button>().Count() != 4) throw new Exception("Dashboard controls");
+            await Press(_bar, "Settings");
+            await Press(_settings!, "Captions");
+            if (_page != CaptionPage) throw new Exception("Model picker");
+            await Press((Canvas)_options!.Children[5], "Whisper Small, 490 MB");
+            if (_prefs.Model != "small") throw new Exception("Remember model selection");
+            await Capture("captions");
+            HideSettings();
+            await Press(_panels[0], "Listen");
+            if (!_modelRequest || Listening) throw new Exception("Model download not confirmed");
+            await Capture("download");
+            await Press(_panels[0], "Cancel");
+            _prefs.ApprovedModels.Add("small");
             _prefs.Location = new("Seattle", 47, -122, "America/Los_Angeles");
             _prefs.Plug = "192.168.1.54";
-            _forecast = new(62, 2, 66, 54, [new("3 PM", 2, 63, null, 10), new("4 PM", 3, 61, null, 20), new("5 PM", 61, 59, null, 55), new("6 PM", 63, 56, null, 80)],
+            _forecast = new(62, 2, 65, 52, [new("1 PM", 2, 63, null, 5), new("2 PM", 2, 64, null, 10), new("3 PM", 3, 63, null, 20), new("4 PM", 61, 60, null, 55)],
                 [new("Mon", 2, 65, 53, 10), new("Tue", 1, 67, 51, 0), new("Wed", 61, 58, 46, 90), new("Thu", 2, 63, 52, 20)]);
-            _home = new([new("groups/1", "Office", true, 72, true), new("groups/2", "Lounge", true, 46, true), new("lights/3", "Desk lamp", false, 50, true)], [new("a", "Reading", "groups/1")]);
-            _prefs.Pins.AddRange(_home.Lights.Select(l => l.Key));
-            _track = new("Spotify", "Daylight", "Aster Lane", null, true, 43, 188, true, true, true, true); _trackUpdated = DateTimeOffset.UtcNow;
-            for (int i = 0; i < 32; i++) _metrics.Add(new(38 + 14 * Math.Sin(i * .62), 62 + 20 * Math.Sin(i * .37), 45 + i * .36, 22 + 14 * Math.Sin(i * .83), 5 + 3 * Math.Sin(i * .28), "demo"));
-            for (int i = 0; i < 1800; i++) _history.Add(DateTimeOffset.Now.AddSeconds(2 * i - 3598), 265 + 45 * Math.Cos(.022 * i) + 32 * Math.Sin(.03 * i) + 24 * Math.Sin(.7 * i));
+            _home = new([new("groups/1", "Office", true, 59, true, "FFBD61"), new("groups/2", "Lounge", true, 38, true, "AF96FF"), new("lights/3", "Desk lamp", false, 50, true)],
+                [new("a", "Reading", "groups/1"), new("b", "Dusk", "groups/2")]);
+            _prefs.Pins.AddRange(["groups/1", "groups/2"]);
+            _activeScenes["groups/2"] = "Dusk";
+            _track = new("Spotify", "Daylight", "Alma Vale", null, true, 123, 236, true, true, true, true);
+            _trackUpdated = DateTimeOffset.UtcNow;
+            for (int i = 0; i < 32; i++)
+                _metrics.Add(new(39 + 12 * Math.Sin(i * .64), 42 + 15 * Math.Sin(i * .69), 44 + 3 * Math.Sin(i * .34),
+                    28 + 19 * Math.Sin(i * .56), 10 + 4 * Math.Sin(i * .5), "demo"));
+            _metrics[^1] = new(45, 39, 44, 23.6, 11, "demo");
+            int[] hour = [123,128,113,121,122,142,143,171,173,168,159,254,503,589,567,601,612,584,617,622,602,562,603,640,611,641,667,578,608,602,610,
+                230,181,182,173,171,170,174,173,207,201,197,222,211,228,247,265,291,545,562,669,661,753,784,745,702,672,669,665,685,684];
+            var captureTime = DateTimeOffset.Now;
+            for (int i = 0; i <= 1800; i++)
+            {
+                int minute = i / 30;
+                double watts = hour[minute] + (hour[Math.Min(60, minute + 1)] - hour[minute]) * (i % 30) / 30d;
+                _history.Add(captureTime.AddSeconds(i * 2 - 3600), watts);
+            }
             Relayout(false); await Capture("dashboard");
             await Press(_panels[0], "Listen");
             if (!Listening || !_compact || _speech.Buffer.Lines.Length != 2) throw new Exception("Listen");
@@ -53,28 +87,77 @@ internal sealed partial class MainWindow
             await Press(_panels[0], "Stop");
             if (_speech.Buffer.Lines.Length > 0 || _compact) throw new Exception("Stop");
             await Press(_bar, "Edit tile sizes");
-            Layout.Resize(Tiles, 5, false, 750); PreviewResize(); await Capture("edit");
+            var balanced = _boxes;
+            Layout.Resize(Tiles, 1, true, 360); PreviewResize();
+            if (_boxes[4].Height != 244 || new[] { 0, 2, 3, 5 }.Any(i => _boxes[i] != balanced[i]))
+                throw new Exception("Height changed an adjacent column");
+            Layout.Resize(Tiles, 3, true, 341); PreviewResize();
+            Layout.Resize(Tiles, 2, true, 320); PreviewResize();
+            if (_boxes.Values.Select(b => b.Height).Distinct().Count() != 6 ||
+                _grips.Values.Any(g => g.Wide.Visibility != Visibility.Visible || g.Tall.Visibility != Visibility.Visible))
+                throw new Exception("Independent tile handles");
+            await Capture("edit");
             await Press(_bar, "Save tile sizes");
+            var varied = _boxes;
+            await Capture("individual-heights");
+            await Press(_bar, "Edit tile sizes");
+            Layout.Resize(Tiles, 1, true, 244); PreviewResize();
+            await Press(_bar, "Cancel");
+            if (!_boxes.SequenceEqual(varied)) throw new Exception("Cancel changed the saved layout");
+            await Press(_bar, "Edit tile sizes");
+            Layout.Resize(Tiles, 5, false, 750); PreviewResize();
+            await Press(_bar, "Save tile sizes");
+            var staggered = _boxes;
             await Press(_bar, "Settings"); await Capture("settings");
             _prefs.Tiles[4].Enabled = false; Relayout(); HideSettings(); await Capture("five");
             _prefs.Tiles[4].Enabled = true; Relayout();
-            if (_boxes[5].Width != 750) throw new Exception("Manual restore");
+            if (_boxes[5].Width != 750 || !_boxes.SequenceEqual(staggered)) throw new Exception("Manual restore");
             await Press(_panels[4], "Show the next four days");
             if (!_days) throw new Exception("Forecast row");
             _palette = "groups/1"; LightsTile(); await Capture("palette");
             for (int i = 1; i < 5; i++) { Settings(i); await Task.Delay(100); }
             HideSettings();
             _root.RequestedTheme = ElementTheme.Dark;
+            await Task.Delay(160);
+            if (!Dark) throw new Exception("System theme change");
             _palette = null; _days = false; _prefs.Tiles[5].Preset(1); Relayout(false);
+            await Capture("dark-individual-heights");
+            foreach (var tile in _prefs.Tiles) tile.Preset(1);
+            Relayout(false);
             await Capture("dark");
+            await Press(_panels[0], "Listen");
+            await Capture("dark-listening");
+            await Press(_panels[0], "Stop");
+            _prefs.Pins.RemoveRange(1, _prefs.Pins.Count - 1); LightsTile();
+            await Capture("one-light");
             for (int i = 0; i < 4; i++)
             {
                 Sample(new(31, 56, 40, 19, 5, "demo"));
                 await Task.Delay(250);
             }
             await _media.Read(Lifetime);
-            File.WriteAllText("smoke.ok", "All windows rendered.");
-            Close();
+            var trayAvailable = _tray.Registered;
+            if (trayAvailable)
+            {
+                if (AppWindow.IsShownInSwitchers) throw new Exception("Taskbar icon visible");
+                int registrations = _tray.Registrations;
+                _tray.TestRestart();
+                await Task.Delay(450);
+                if (!_tray.Registered || _tray.Registrations <= registrations || AppWindow.IsShownInSwitchers)
+                    throw new Exception("Tray recovery");
+            }
+            AppWindow.Hide();
+            _tray.TestMenu(0);
+            await Task.Delay(300);
+            if (!AppWindow.IsVisible) throw new Exception("Show HQ");
+            _tray.TestMenu(1);
+            await Task.Delay(350);
+            if (_settings == null) throw new Exception("Tray settings");
+            Closed += (_, _) =>
+            {
+                if (!_tray.Registered) File.WriteAllText("smoke.ok", "Windows, tray menu and exit passed. Explorer registration and recovery: " + trayAvailable);
+            };
+            _tray.TestMenu(3);
         }
         catch (Exception ex) { File.WriteAllText("crash.txt", ex.ToString()); Environment.Exit(1); }
     }

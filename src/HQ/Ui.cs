@@ -9,6 +9,7 @@ global using Microsoft.UI.Xaml.Shapes;
 global using Windows.Foundation;
 global using Windows.System;
 global using static HQ.Ui;
+global using Mark = HQ.CardHeader.Mark;
 global using Path = System.IO.Path;
 using Windows.UI;
 using Microsoft.UI.Text;
@@ -21,13 +22,63 @@ internal static class Ui
     public static bool Dark;
     public static string Bg => Dark ? "101114" : "DFE2E6";
     public static string Card => Dark ? "27292D" : "FAFAF9";
-    public static string Ink => Dark ? "F5F6F7" : "202226";
-    public static string Muted => Dark ? "BCC0CA" : "555D69";
-    public static string Pad => Dark ? "383B41" : "E8EBEF";
+    public static string Ink => Dark ? "F6F7FA" : "202226";
+    public static string Muted => Dark ? "BBC0CA" : "545B66";
+    public static string Pad => Dark ? "393D44" : "E8EBEF";
     public static string Teal => Dark ? "6CDCC6" : "097A72";
     public static string Purple => Dark ? "C1A6FF" : "7254A6";
     public static string Blue => Dark ? "85C5FF" : "2969A6";
     public static string Orange => Dark ? "F8AE77" : "AC531C";
+    public static string Sunno => Dark ? "42B795" : "1F8A70";
+    public static string SunnoText => Dark ? "72DABC" : "12634F";
+    public static string CaptionFace => Dark ? "212327" : "2B2D31";
+    public static string SunnoPad => Dark ? "293D39" : "DEEFE9";
+    public static string SunnoOn => Dark ? "10251F" : "FFFFFF";
+    public static string EdgeColor => Dark ? "454954" : "C8CDD5";
+    public static string MemoryColor => Dark ? "FFD06B" : "A36100";
+
+    public static TextBlock Type(this TextBlock text, ushort weight, int tracking)
+    {
+        text.FontWeight = new() { Weight = weight };
+        text.CharacterSpacing = tracking;
+        return text;
+    }
+
+    public static Viewbox Wave(bool small, string color)
+    {
+        double[] heights = small ? [6, 16, 10, 4] : [5, 12, 22, 16, 9, 4];
+        var face = new Canvas { Width = small ? 20 : 36, Height = small ? 22 : 28 };
+        for (int i = 0; i < heights.Length; i++)
+        {
+            double x = small ? new double[] { 2, 7, 13, 18 }[i] : 3 + 6 * i;
+            face.Children.Add(new Line { X1 = x, X2 = x, Y1 = (face.Height - heights[i]) / 2,
+                Y2 = (face.Height + heights[i]) / 2, Stroke = Brush(color), StrokeThickness = small ? 2.5 : 3.2,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        }
+        return new Viewbox { Child = face, IsHitTestVisible = false };
+    }
+
+    // Sunno's 48-unit speech bubble, adapted from app/SunnoMark.xaml. See engine/LICENSE.Sunno.txt.
+    public static Viewbox SunnoMark()
+    {
+        var face = new Canvas { Width = 48, Height = 48 };
+        var bubble = new PathFigure { StartPoint = new(13, 4), IsClosed = true, IsFilled = true };
+        void To(double x, double y) => bubble.Segments.Add(new LineSegment { Point = new(x, y) });
+        void Arc(double x, double y) => bubble.Segments.Add(new ArcSegment
+        {
+            Size = new(9, 9), Point = new(x, y), SweepDirection = SweepDirection.Clockwise
+        });
+        To(35, 4); Arc(44, 13); To(44, 29); Arc(35, 38);
+        To(23.5, 38); To(16.3, 45.8); To(15, 38); To(13, 38);
+        Arc(4, 29); To(4, 13); Arc(13, 4);
+        face.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = new PathGeometry { Figures = { bubble } }, Fill = Brush(Sunno), Opacity = .26
+        });
+        for (int i = 0; i < 3; i++)
+            face.At(Round(Sunno, 1.8), 11, 11.2 + i * 8.4, i == 2 ? 16 : 26.4, 3.6);
+        return new Viewbox { Child = face, IsHitTestVisible = false };
+    }
 
     public static SolidColorBrush Brush(string hex)
     {
@@ -51,9 +102,9 @@ internal static class Ui
             Text = value,
             FontSize = size,
             Foreground = Brush(color ?? Ink),
-            FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
-            FontFamily = new FontFamily("Segoe UI Variable Text"),
-            CharacterSpacing = strong ? -24 : -8,
+            FontWeight = strong ? FontWeights.SemiBold : new() { Weight = 500 },
+            FontFamily = new FontFamily("Segoe UI Variable, Segoe UI"),
+            CharacterSpacing = strong ? -35 : -18,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = align,
             VerticalAlignment = VerticalAlignment.Center,
@@ -100,8 +151,16 @@ internal static class Ui
     public static void Restyle(Button b, string background, string text)
     {
         b.Background = Brush(background);
-        b.Resources["ButtonBackgroundPointerOver"] = Brush(background == Clear ? Pad : background);
-        b.Resources["ButtonBackgroundPressed"] = Brush(background == Clear ? Pad : background);
+        var surface = Brush(background == Clear ? Pad : background).Color;
+        var ink = Brush(text).Color;
+        SolidColorBrush Blend(double amount)
+        {
+            byte Mix(byte a, byte z) => (byte)Math.Round(a + (z - a) * amount);
+            return new(Color.FromArgb(255, Mix(surface.R, ink.R), Mix(surface.G, ink.G), Mix(surface.B, ink.B)));
+        }
+        b.Resources["ButtonBackgroundPointerOver"] = Blend(.055);
+        b.Resources["ButtonBackgroundPressed"] = Blend(.14);
+        if (background == Clear) b.Resources["ButtonBackgroundDisabled"] = Brush(Clear);
         if (b.Content is StackPanel stack)
             foreach (var child in stack.Children)
             {

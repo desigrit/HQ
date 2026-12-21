@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
         void Change(double delta)
         {
             if (_draft == null || before == null) return;
-            int desired = Math.Clamp(size + 8 * (int)Math.Round(delta * (edge.Reverse ? -1 : 1) / 8), vertical ? 274 : 345, edge.Max);
+            int desired = Math.Clamp(size + 8 * (int)Math.Round(delta * (edge.Reverse ? -1 : 1) / 8), vertical ? Layout.MinHeight : 345, edge.Max);
             if (desired == (vertical ? _boxes[id].Height : _boxes[id].Width)) return;
             _draft[id] = before with { };
             if (desired != size) Layout.Resize(_draft, id, vertical, desired, edge.Anchor);
@@ -154,74 +154,93 @@ internal sealed partial class MainWindow
         _grips.Clear(); Relayout();
     }
 
-    TextBlock? _speechStatus, _speechText, _prior;
+    TextBlock? _speechText, _prior;
     ScrollViewer? _scroll;
     bool _modelRequest, _captionLayout;
     static readonly string[] Sources = ["Microphone", "PC audio", "Both"];
+
     void CaptionsTile()
     {
         var c = _panels[0]; c.Children.Clear();
         _captionLayout = Listening;
         if (!_boxes.TryGetValue(0, out var b)) return;
         double w = b.Width, h = b.Height;
+        double size = Math.Clamp(w * .055, 24, 33);
+        double buttonHeight = Math.Clamp(h * .27, 76, 102);
+        double bandHeight = Math.Clamp(h * .20, 58, 76);
+        double top = (h - size * 1.2 - 40 - buttonHeight - bandHeight) / 2;
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14,
+            HorizontalAlignment = Listening ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center };
+        var wave = Wave(false, Listening ? Accent : "C7CBD4");
+        wave.Width = size * 1.2; wave.Height = size;
+        head.Children.Add(wave);
+        head.Children.Add(Text(Listening ? "Listening" : "Live captions", size, White, true));
+        c.At(new Grid { Children = { head } }, Listening ? 41 : 0, Listening ? 35 : top,
+            Listening ? 322 : w, Listening ? 76 : size * 1.2);
         if (_modelRequest && !Listening)
         {
-            c.Label("Local captions", 16, h / 2 - 110, w - 32, 55, 29, White, true, TextAlignment.Center);
-            int mb = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? 202 : 145;
-            c.Label($"Whisper base · about {mb} MB", 8, h / 2 - 55, w - 16, 52, 21, "C7CCD5", false, TextAlignment.Center);
-            c.At(Btn("Cancel", () => { _modelRequest = false; CaptionsTile(); }, size: 20, bg: "404249", color: White), w / 2 - 151, h / 2 + 20, 115, 64);
-            c.At(Btn("Download", () => { _prefs.ModelApproved = true; _modelRequest = false; Save(); Listen(); }, size: 21, bg: Accent, color: Black), w / 2 - 22, h / 2 + 20, 173, 64);
+            var model = SpeechModels.Find(_prefs.Model);
+            double center = h / 2 + 20;
+            c.Label("Download " + model.Title + "?", 10, center - 74, w - 20, 43, w < 480 ? 21 : 28, White, true, TextAlignment.Center);
+            c.Label($"About {model.Size}  ·  Runs on this PC", 8, center - 33, w - 16, 36, w < 480 ? 17 : 20, "C7CBD4", false, TextAlignment.Center);
+            c.At(Btn("Cancel", () => { _modelRequest = false; CaptionsTile(); }, size: 20, bg: "414448", color: White), w / 2 - 151, center + 20, 115, 60);
+            c.At(Btn("Download", () => { _prefs.ApprovedModels.Add(model.Id); _modelRequest = false; Save(); Listen(); }, size: 21, bg: Accent, color: Black), w / 2 - 22, center + 20, 173, 60);
             return;
         }
-        double band = Math.Min(465, w - 30);
-        double x = Listening ? 245 : (w - band) / 2, y = Listening ? 36 : h / 2 + 55;
+        double band = Listening ? 414 : Math.Min(425, w - 40);
+        double x = Listening ? w - 251 - band : (w - band) / 2;
+        double y = Listening ? 34 : h - top - bandHeight;
         if (Listening)
         {
-            _speechStatus = c.Label("Listening", 36, 29, 195, 67, 24, White, true);
-            c.At(Btn("Stop", StopListening, "\uE71A", 30, Accent, Black), w - 221, 29, 185, 75);
-            var lines = new StackPanel { Spacing = 19, VerticalAlignment = VerticalAlignment.Bottom };
-            _prior = Text("", 38, "B9BDC6"); _prior.TextWrapping = TextWrapping.Wrap;
-            _speechText = Text("", 59, White, true); _speechText.TextWrapping = TextWrapping.Wrap;
+            bandHeight = 78;
+            var stop = c.At(Btn("Stop", StopListening, size: 31, bg: Accent, color: Black), w - 224, 34, 189, 78);
+            stop.CornerRadius = new(39);
+            var square = Round(Black, 5); square.Width = square.Height = 22;
+            ((StackPanel)stop.Content).Children.Insert(0, square);
+            var lines = new StackPanel { Spacing = 20, VerticalAlignment = VerticalAlignment.Bottom };
+            _prior = Text("", 46, "C2C6CE").Type(450, -35); _prior.TextWrapping = TextWrapping.Wrap;
+            _speechText = Text("", 59, White, true).Type(540, -35); _speechText.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetLiveSetting(_speechText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
             lines.Children.Add(_prior); lines.Children.Add(_speechText);
-            lines.MinHeight = h - 169;
-            _scroll = c.At(Scroll(lines), 40, 125, w - 80, h - 155);
+            var reading = new Grid { MinHeight = h - 172, Children = { lines } };
+            _scroll = c.At(Scroll(reading), 41, 127, w - 82, h - 172);
             UpdateWords();
         }
         else
         {
-            var captions = new Border
-            {
-                CornerRadius = new(6),
-                BorderThickness = new(2),
-                BorderBrush = Brush("CACED6"),
-                Child = Text("CC", 15, "CACED6", true, TextAlignment.Center)
-            };
-            c.At(captions, w / 2 - 109, h / 2 - 109, 37, 27);
-            c.Label("Live captions", w / 2 - 60, h / 2 - 118, 190, 45, 26, White, true);
-            double width = Math.Min(344, w * .84);
-            c.At(Btn("Listen", Listen, "\uE720", 34, Accent, Black), (w - width) / 2, h / 2 - 49, width, 83);
+            double width = Math.Min(344, w * .86);
+            var listen = Btn("Listen", Listen, "\uE720", Math.Clamp(w * .063, 28, 42), Accent, "282116");
+            ((StackPanel)listen.Content).Spacing = 15;
+            listen.CornerRadius = new(buttonHeight / 2);
+            c.At(listen, (w - width) / 2, top + size * 1.2 + 20, width, buttonHeight);
         }
-        c.At(Round("393C42", 35), x, y, band, 61);
-        double[] fractions = [.414, .344, .242];
-        double at = x + 4;
+        c.At(Round("414448", bandHeight / 2), x, y, band, bandHeight);
+        double at = x + 6;
         for (int i = 0; i < 3; i++)
         {
             int source = i; bool on = _prefs.Source == i;
-            double width = (band - 8) * fractions[i];
-            c.At(Btn(Sources[i], () =>
+            double width = (band - 12) * (i == 1 ? 1.45 : 1) / 3.45;
+            var button = Btn(i == 0 ? "Mic" : Sources[i], () =>
             {
                 if (_prefs.Source == source) return;
                 _prefs.Source = source; Save();
-                if (Listening) _speech.Start(source);
+                if (Listening) _speech.Start(source, _speech.CurrentModel);
                 CaptionsTile();
-            }, size: Math.Min(23, band / 19), bg: on ? "F1F2F4" : "393C42", color: on ? Black : "D8DBE2"), at, y + 4, width, 53);
+            }, size: Math.Clamp(w * .045, 18, 25), bg: on ? "F1F2F4" : "414448", color: on ? "202226" : White);
+            button.Named(Sources[i]);
+            button.CornerRadius = new(bandHeight / 2);
+            c.At(button, at, y + 6, width, bandHeight - 12);
             at += width;
         }
     }
+
     void Listen()
     {
-        if (!_prefs.ModelApproved && !App.Testing) { _modelRequest = true; CaptionsTile(); return; }
+        if (!_prefs.CanUseModel(_prefs.Model) && !_modelInfo.Any(m => m.Id == _prefs.Model && m.Ready))
+        {
+            _modelRequest = true; CaptionsTile(); return;
+        }
         if (App.Testing)
         {
             var s = _speech.Buffer; int id = s.Start(); s.Apply(id, "status", 0, "Listening");
@@ -229,7 +248,7 @@ internal sealed partial class MainWindow
             s.Apply(id, "partial", 2, "Perfect. Where should I meet you?");
             SpeechChanged(); return;
         }
-        _speech.Start(_prefs.Source);
+        _speech.Start(_prefs.Source, _prefs.Model);
     }
     void StopListening()
     {
@@ -243,7 +262,7 @@ internal sealed partial class MainWindow
         {
             if (_speechText != null) _speechText.Text = "";
             if (_prior != null) _prior.Text = "";
-            _speechText = _prior = _speechStatus = null;
+            _speechText = _prior = null;
             _scroll = null;
         }
         if (_captionLayout != Listening) Relayout();
@@ -253,7 +272,11 @@ internal sealed partial class MainWindow
     {
         if (_speechText == null || _scroll == null) return;
         var lines = _speech.Buffer.Lines;
-        _speechStatus!.Text = _speech.Buffer.Status == "Listening" ? "Listening" : "Live captions";
+        if (_speech.Buffer.Status == "Listening" && _modelInfo.Length > 0)
+        {
+            int index = Array.FindIndex(_modelInfo, s => s.Id == _speech.CurrentModel);
+            if (index >= 0 && !_modelInfo[index].Ready) _modelInfo[index] = _modelInfo[index] with { Ready = true };
+        }
         _speechText.Text = lines.LastOrDefault() ?? _speech.Buffer.Status;
         _prior!.Text = string.Join(Environment.NewLine, lines.SkipLast(1).TakeLast(3));
         var scroll = _scroll;

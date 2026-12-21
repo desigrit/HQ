@@ -7,17 +7,28 @@ HQ is a Windows companion dashboard for a 1920 × 720 touchscreen. Control the r
 1. Download the [latest Windows release](https://github.com/desigrit/HQ/releases/latest). Choose x64 for an Intel or AMD PC, or ARM64 for a Windows on Arm PC.
 2. Extract the **entire ZIP** to a short path such as `C:\HQ`. Keep `HQ.exe`, its libraries and the `backend` folder together.
 3. Run **HQ.exe**. HQ looks for the 1920 × 720 screen. Choose another screen under **Settings > Display**. F11 switches between full screen and a window. Escape closes the current panel.
-4. In **Settings > Tiles**, turn on the tiles you need. Tap S, M or L for a preset. The pencil beside Settings unlocks resize handles. Save locks the new sizes and marks edited tiles **Manual**. Selecting a preset clears that tile’s override. The other tiles share space proportionally as you hide and restore tiles.
+4. In **Settings > Tiles**, turn on the tiles you need. Tap S, M or L for a preset. Tap the pencil beside Settings to resize a card. Drag its side handle to change the width or its vertical handle to change the height. A taller card takes space only from cards directly above or below it.
+5. Tap **Save** to lock the new sizes or **Cancel** to undo your edits. Edited cards appear as **Manual** in Settings. Choosing a preset clears that card's override. The layout adapts when you hide cards and restores the saved sizes when you bring them back.
 
 The portable build targets Windows 10 version 2004 or newer and Windows 11. It includes .NET, the Windows App SDK and the local caption runtime.
 
 ## Everyday use
 
-### Live captions
+### Live Captions
 
-Tap **Listen**, then **Download** on first use to get Whisper base. HQ uses Sunno’s local speech recognition. Microphone uses your Windows input, PC audio follows playback and Both uses the two default devices. Choose a source before or during listening. HQ remembers the choice.
+Open **Settings > Captions** to choose a speech model. The picker shows estimated delay, download size and Sunno’s recommendation for this PC. HQ remembers the choice and asks before downloading a new model. A change during listening takes effect the next time you tap **Listen**.
+
+Whisper Base is the lightweight default. On x64, try **Whisper Small** for a step up in accuracy, **Distil Large v3** for English, or **Whisper Large v3** for multilingual speech and varied accents. Larger models use more memory and can take longer to keep up. The ARM64 package offers Whisper Base and Tiny. Both packages also support Zipformer for streaming English.
+
+Microphone uses your Windows input, PC audio follows playback and Both uses the two default devices. Choose a source before or during listening. HQ remembers the choice.
 
 **Stop** ends capture, clears text immediately and restores the dashboard. Nothing is recorded. The speech model stays loaded for five idle minutes so a quick restart skips loading. If capture is unavailable, check Windows audio devices and microphone access for desktop apps.
+
+The dashboard follows the Windows theme. Sunno’s speech model picker lives in Settings.
+
+### System tray
+
+HQ runs on the companion display with an icon in the Windows notification area. Click the icon to bring the dashboard forward, or right-click it for **Show HQ**, **Settings** and **Exit HQ**. Closing HQ stops capture and releases the speech process.
 
 ### Lights
 
