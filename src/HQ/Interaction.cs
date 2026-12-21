@@ -250,7 +250,7 @@ internal sealed partial class MainWindow
 
     TextBlock? _speechText, _prior, _captionStatus;
     Button? _stopButton;
-    ScrollViewer? _scroll;
+    ScrollViewer? _scroll, _queuedScroll;
     bool _modelRequest, _captionLayout;
     static readonly string[] Sources = ["Microphone", "PC audio", "Both"];
 
@@ -397,11 +397,17 @@ internal sealed partial class MainWindow
             int index = Array.FindIndex(_modelInfo, s => s.Id == _speech.CurrentModel);
             if (index >= 0 && !_modelInfo[index].Ready) _modelInfo[index] = _modelInfo[index] with { Ready = true };
         }
-        _speechText.Text = lines.LastOrDefault() ?? (status == "Listening" ? "Waiting for speech" : status);
-        _prior!.Text = string.Join(Environment.NewLine, lines.SkipLast(1).TakeLast(3));
+        var current = lines.LastOrDefault() ?? (status == "Listening" ? "Waiting for speech" : status);
+        var prior = string.Join(Environment.NewLine, lines.SkipLast(1).TakeLast(3));
+        if (_speechText.Text == current && _prior!.Text == prior) return;
+        _speechText.Text = current;
+        _prior!.Text = prior;
         var scroll = _scroll;
+        if (_queuedScroll == scroll) return;
+        _queuedScroll = scroll;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
+            if (_queuedScroll == scroll) _queuedScroll = null;
             if (Listening && _scroll == scroll) { scroll.UpdateLayout(); scroll.ChangeView(null, scroll.ScrollableHeight, null, true); }
         });
     }

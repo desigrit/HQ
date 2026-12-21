@@ -25,9 +25,9 @@ internal sealed partial class MainWindow
                 !paired ? "Pair Bridge" : "Choose favorites", 1, "\uEA80"); return;
         }
         int columns = Math.Max(1, (int)((w - 26) / 270));
-        double width = Math.Min(298, (w - 36 - (columns - 1) * 10) / columns);
+        double width = Math.Min(286, (w - 36 - (columns - 1) * 10) / columns);
         int rows = h > 450 ? 4 : h >= 274 && columns == 1 && lamps.Length >= 3 ? 3 : 2;
-        double height = Math.Min(115, (h - 74 - (rows - 1) * 10) / rows);
+        double height = Math.Min(109, (h - 74 - (rows - 1) * 10) / rows);
         int per = columns * rows;
         _lampPage = Math.Clamp(_lampPage, 0, (lamps.Length - 1) / per);
         if (lamps.Length > per)

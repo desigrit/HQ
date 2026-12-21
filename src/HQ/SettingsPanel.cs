@@ -374,7 +374,7 @@ internal sealed partial class MainWindow
         Hint(Listening ? active + "Changes apply the next time you tap Listen." :
             _readingCatalog ? "Checking downloads and estimating caption delay on this PC." :
             _modelInfo.FirstOrDefault(m => m.Recommended) is { } best ?
-            $"{SpeechModels.Find(best.Id).Title} is recommended for this PC. Tap Listen to start." :
+            $"Recommended for this PC   ·   {SpeechModels.Find(best.Id).Title}   ·   ~{Math.Max(.1, best.Lag / 1000d):0.0} s delay" :
             "Tap Listen to download your choice and start captioning.");
         foreach (var model in SpeechModels.All)
         {

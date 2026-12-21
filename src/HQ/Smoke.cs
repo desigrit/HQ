@@ -170,6 +170,15 @@ internal sealed partial class MainWindow
             Tiles[4].Preset(1); Relayout(false);
             await Press(_bar, "Edit layout");
             var home = _boxes[4];
+            // Verify the actual WinUI content surface and both resize handles cover their intended targets.
+            _board.UpdateLayout();
+            foreach (var (id, editor) in _grips)
+            {
+                var surface = (Grid)editor.CardButton.Content;
+                if (surface.ActualWidth < _boxes[id].Width - 12 || surface.ActualHeight < _boxes[id].Height - 12 ||
+                    editor.Wide.ActualWidth < 54 || editor.Tall.ActualHeight < 54)
+                    throw new Exception("Incomplete touch targets on " + Layout.Titles[id]);
+            }
             _origin = new Point(home.X + 250, home.Y + 150);
             DropCard(4, new Point(640, 220));
             if (_picked >= 0 || _floating != null || !_boxes.SequenceEqual(balanced)) throw new Exception("Drop in gutter");
@@ -204,6 +213,11 @@ internal sealed partial class MainWindow
             SpeechChanged();
             if (_captionStatus?.Text == "Listening" || _speechText?.Text != "Perfect. Where should I meet you?")
                 throw new Exception("Audio failure obscures the latest words");
+            CardNotice(1, "Check the Hue Bridge and retry.");
+            LightsTile();
+            if (_cardNotices[1].Parent != _board || Canvas.GetLeft(_cardNotices[1]) < _boxes[0].X + _boxes[0].Width)
+                throw new Exception("Device feedback moved over the transcript or vanished during a refresh");
+            await Capture("audio-recovery");
             Notice("Check Windows audio devices and permissions.");
             if (Canvas.GetTop(_toast) + _toast.Height >= _boxes[0].Y) throw new Exception("Notice overlaps the transcript");
             _toast.Show(false);
@@ -213,6 +227,8 @@ internal sealed partial class MainWindow
             if (Listening || _speech.Buffer.Lines.Length > 0 || _boxes[4] != balanced[0]) throw new Exception("Stop from preview");
             HideSettings();
             _prefs.Pins.RemoveRange(1, _prefs.Pins.Count - 1); LightsTile();
+            var lamp = _panels[1].Children.OfType<Border>().Single();
+            if (lamp.Width > 286 || lamp.Height > 109) throw new Exception("Single favorite grew beyond its maximum size");
             await Capture("one-light");
             for (int i = 0; i < 4; i++)
             {

@@ -300,8 +300,9 @@ internal sealed partial class MainWindow
             AutomationProperties.SetHelpText(seek, "Use Left or Right to seek five seconds.");
             void Step(int delta)
             {
-                var now = t.Position + (t.Playing ? (DateTimeOffset.UtcNow - _trackUpdated).TotalSeconds : 0);
-                _ = SendMedia(Transport.Seek, Math.Clamp(now + delta, 0, t.Length));
+                if (_track is not { Seek: true } current) return;
+                var now = current.Position + (current.Playing ? (DateTimeOffset.UtcNow - _trackUpdated).TotalSeconds : 0);
+                _ = SendMedia(Transport.Seek, Math.Clamp(now + delta, 0, current.Length));
             }
             seek.KeyDown += (_, e) =>
             {

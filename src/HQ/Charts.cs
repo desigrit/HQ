@@ -166,7 +166,7 @@ internal sealed partial class MainWindow
         {
             Data = geometry,
             Stroke = Brush(color),
-            StrokeThickness = dash ? 1.6 : 2,
+            StrokeThickness = dash ? 1.5 : curve ? 1.8 : 2,
             StrokeLineJoin = PenLineJoin.Round,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,

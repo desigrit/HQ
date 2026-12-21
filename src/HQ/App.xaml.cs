@@ -51,6 +51,7 @@ internal sealed partial class MainWindow : Window
     readonly Grid _root;
     readonly Windows.UI.Color _transparent = Windows.UI.Color.FromArgb(0, 0, 0, 0);
     readonly Border _toast = new() { Padding = new(26, 15, 26, 15), CornerRadius = new(20), IsHitTestVisible = false };
+    readonly Dictionary<int, Border> _cardNotices = [];
     Dictionary<int, Box> _boxes = [];
     TextBlock? _time, _date;
     int _toastId;
@@ -206,9 +207,12 @@ internal sealed partial class MainWindow : Window
             Child = Text(text, 19, Bg, true, TextAlignment.Center) };
         AutomationProperties.SetLiveSetting(message, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         message.Named(text);
-        _panels[id].At(message, 12, 8, b.Width - 24, 46);
+        // Keep the message alive when polling redraws a card's contents.
+        if (_cardNotices.Remove(id, out var previous)) _board.Children.Remove(previous);
+        _cardNotices[id] = _board.At(message, b.X + 12, b.Y + 8, b.Width - 24, 46);
         await Task.Delay(4000);
-        if (!_closed && message.Parent == _panels[id]) _panels[id].Children.Remove(message);
+        if (_closed || _cardNotices.GetValueOrDefault(id) != message) return;
+        _board.Children.Remove(message); _cardNotices.Remove(id);
     }
     void Tick()
     {
@@ -242,6 +246,8 @@ internal sealed partial class MainWindow : Window
 
     void Relayout(bool animate = true)
     {
+        foreach (var message in _cardNotices.Values) _board.Children.Remove(message);
+        _cardNotices.Clear();
         var old = _boxes;
         _boxes = Layout.Arrange(Tiles, Listening);
         _compact = Listening && _prefs.Tiles[5].Enabled;
