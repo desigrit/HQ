@@ -4,7 +4,7 @@ HQ is a Windows companion dashboard for a 1920 × 720 touchscreen. Control the r
 
 ## Get started
 
-1. Download the [latest Windows release](https://github.com/desigrit/HQ/releases/latest). Choose x64 for an Intel or AMD PC, or ARM64 for a Windows on Arm PC.
+1. Download the [latest Windows x64 release](https://github.com/desigrit/HQ/releases/latest).
 2. Extract the **entire ZIP** to a short path such as `C:\HQ`. Keep `HQ.exe`, its libraries and the `backend` folder together.
 3. Run **HQ.exe**. HQ looks for the 1920 × 720 screen. Choose another screen under **Settings > Display**. F11 switches between full screen and a window. Escape closes the current panel.
 4. In **Settings > Tiles**, turn on the tiles you need. Tap S, M or L for a preset. Tap the pencil beside Settings to resize a card. Drag its side handle to change the width or its vertical handle to change the height. A taller card takes space only from cards directly above or below it.
@@ -18,7 +18,7 @@ The portable build targets Windows 10 version 2004 or newer and Windows 11. It i
 
 Open **Settings > Captions** to choose a speech model. The picker shows estimated delay, download size and Sunno’s recommendation for this PC. HQ remembers the choice and asks before downloading a new model. A change during listening takes effect the next time you tap **Listen**.
 
-Whisper Base is the lightweight default. On x64, try **Whisper Small** for a step up in accuracy, **Distil Large v3** for English, or **Whisper Large v3** for multilingual speech and varied accents. Larger models use more memory and can take longer to keep up. The ARM64 package offers Whisper Base and Tiny. Both packages also support Zipformer for streaming English.
+Whisper Base is the lightweight default. Try **Whisper Small** for a step up in accuracy, **Distil Large v3** for English, or **Whisper Large v3** for multilingual speech and varied accents. Larger models use more memory and can take longer to keep up. **Zipformer** streams English captions.
 
 Microphone uses your Windows input, PC audio follows playback and Both uses the two default devices. Choose a source before or during listening. HQ remembers the choice.
 
@@ -64,10 +64,10 @@ Use a Windows machine with the .NET 9 SDK, a Windows 10 or 11 SDK, and PowerShel
 ```powershell
 dotnet run --project tests/HQ.Tests.csproj -c Release
 dotnet publish src/HQ/HQ.csproj -r win-x64 -c Release -o artifacts/win-x64
-./build/engine.ps1 -Architecture x64
-./build/package.ps1 -Architecture x64
+./build/engine.ps1
+./build/package.ps1
 ```
 
-For ARM64 use `win-arm64` and `-Architecture arm64`. The Windows workflow also launches the x64 dashboard on an isolated runner, captures its states, verifies a synthesized sentence through the local caption engine and builds the ARM64 package. Main produces the versioned ZIP files used in releases.
+The Windows workflow builds the x64 dashboard and checks the layout and tray controls on an isolated runner. Main also produces the versioned x64 ZIP used in releases.
 
-On main and manual runs, a separate job feeds synthesized audio into the caption process. It resumes after four idle minutes, checks that recognition continues past the first deadline, waits through five full idle minutes, and verifies that a fresh process reloads the model.
+The manual workflow offers optional transcription and model lifetime tests. They are off by default.

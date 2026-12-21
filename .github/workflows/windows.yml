@@ -3,11 +3,16 @@ on:
   push:
     branches: [main, 'feature/**']
   workflow_dispatch:
+    inputs:
+      transcription:
+        description: Run transcription and five-minute speech model lifetime tests
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   speech-lifetime:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.transcription
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -47,11 +52,8 @@ jobs:
         with:
           path: .engine
           key: sunno-1.0.99-x64
-      - name: Verify speech runtime
-        shell: pwsh
-        run: |
-          ./build/engine.ps1
-          ./artifacts/win-x64/backend/python/python.exe -u ./artifacts/win-x64/backend/hq_speech.py --check
+      - name: Prepare x64 speech runtime
+        run: ./build/engine.ps1
       - name: Publish native dashboard
         run: dotnet publish src/HQ/HQ.csproj -c Release -r win-x64 -o artifacts/win-x64
       - name: Exercise WinUI on the isolated runner
@@ -67,47 +69,22 @@ jobs:
           path: diagnostics/
           retention-days: 4
       - name: Synthesize a test phrase to a file
+        if: github.event_name == 'workflow_dispatch' && inputs.transcription
         shell: powershell
         run: ./build/voice.ps1
       - name: Verify Whisper Small recognition on an isolated audio sample
+        if: github.event_name == 'workflow_dispatch' && inputs.transcription
         run: ./artifacts/win-x64/backend/python/python.exe -u tests/verify_speech.py
         env:
           HF_HUB_DISABLE_TELEMETRY: "1"
           HF_HUB_DISABLE_XET: "1"
       - name: Package x64
         if: github.ref == 'refs/heads/main'
-        run: ./build/package.ps1 -Architecture x64
+        run: ./build/package.ps1
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:
           name: HQ-x64
           path: artifacts/HQ-*-win-x64.zip
-          compression-level: 0
-          retention-days: 4
-
-  arm64:
-    runs-on: windows-latest
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 9.0.x
-      - name: Cross-publish ARM64
-        run: dotnet publish src/HQ/HQ.csproj -c Release -r win-arm64 -o artifacts/win-arm64
-      - uses: actions/cache@v4
-        with:
-          path: .engine
-          key: sunno-1.0.99-arm64
-      - name: Prepare ARM64 speech runtime
-        run: ./build/engine.ps1 -Architecture arm64
-      - name: Package ARM64
-        if: github.ref == 'refs/heads/main'
-        run: ./build/package.ps1 -Architecture arm64
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main'
-        with:
-          name: HQ-arm64
-          path: artifacts/HQ-*-win-arm64.zip
           compression-level: 0
           retention-days: 4

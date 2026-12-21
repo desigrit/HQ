@@ -1,4 +1,4 @@
-param([ValidateSet("x64","arm64")] [string] $Architecture="x64")
+param([ValidateSet("x64")] [string] $Architecture="x64")
 $ErrorActionPreference="Stop"
 $version=([xml](Get-Content "src/HQ/HQ.csproj" -Raw)).Project.PropertyGroup.Version
 $root="artifacts/win-$Architecture"
