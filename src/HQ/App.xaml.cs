@@ -78,7 +78,8 @@ internal sealed partial class MainWindow : Window
         for (int i = 0; i < Layout.Count; i++)
         {
             _panels[i] = new Canvas();
-            _frames[i] = new Border { CornerRadius = new(32), Child = _panels[i] };
+            if (i == Layout.GitHub) _gitLayers.Children.Add(_panels[i]);
+            _frames[i] = new Border { CornerRadius = new(32), Child = i == Layout.GitHub ? _gitLayers : _panels[i] };
             _frames[i].Named(Layout.Titles[i]);
             _board.Children.Add(_frames[i]);
         }
@@ -89,6 +90,12 @@ internal sealed partial class MainWindow : Window
         _root.KeyDown += OnKey;
         _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OutsidePress), true);
         _root.ActualThemeChanged += (_, _) => { if (_loaded) Theme(); };
+        _systemUi.AnimationsEnabledChanged += SystemMotionChanged;
+        AppWindow.Changed += (_, change) =>
+        {
+            if (_loaded && !_closed && (change.DidVisibilityChange || change.DidPresenterChange))
+                GitHubTile();
+        };
         _root.Loaded += (_, _) =>
         {
             if (_loaded) return;
@@ -108,6 +115,8 @@ internal sealed partial class MainWindow : Window
         {
             if (_brightnessDirty) Save();
             Ui.Activated = null;
+            _systemUi.AnimationsEnabledChanged -= SystemMotionChanged;
+            StopBranchFlow();
             _closed = true; _tray.Dispose(); _clock.Stop(); _life.Cancel(); _speech.Dispose(); StopServices();
         };
         if (App.Testing) AppWindow.ResizeClient(new SizeInt32(1920, 720));
