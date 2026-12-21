@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
         }
         int columns = Math.Max(1, (int)((w - 26) / 270));
         double width = Math.Min(298, (w - 36 - (columns - 1) * 10) / columns);
-        int rows = h > 450 ? 4 : columns == 1 && lamps.Length >= 3 ? 3 : 2;
+        int rows = h > 450 ? 4 : h >= 274 && columns == 1 && lamps.Length >= 3 ? 3 : 2;
         double height = Math.Min(115, (h - 74 - (rows - 1) * 10) / rows);
         int per = columns * rows;
         _lampPage = Math.Clamp(_lampPage, 0, (lamps.Length - 1) / per);

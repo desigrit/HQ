@@ -7,7 +7,8 @@ HQ is a Windows companion dashboard for a 1920 × 720 touchscreen. Control the r
 1. Download the [latest Windows release](https://github.com/desigrit/HQ/releases/latest). Choose x64 for an Intel or AMD PC, or ARM64 for a Windows on Arm PC.
 2. Extract the **entire ZIP** to a short path such as `C:\HQ`. Keep `HQ.exe`, its libraries and the `backend` folder together.
 3. Run **HQ.exe**. HQ looks for the 1920 × 720 screen. Choose another screen under **Settings > Display**. F11 switches between full screen and a window. Escape closes the current panel.
-4. In **Settings > Tiles**, turn on the tiles you need. Tap S, M or L for a preset. The pencil beside Settings unlocks resize handles. Save locks the new sizes and marks edited tiles **Manual**. Selecting a preset clears that tile’s override. The other tiles share space proportionally as you hide and restore tiles.
+4. In **Settings > Tiles**, turn on the tiles you need. Tap S, M or L for a preset. Tap the pencil beside Settings to resize a card. Drag its side handle to change the width or its vertical handle to change the height. A taller card takes space only from cards directly above or below it.
+5. Tap **Save** to lock the new sizes or **Cancel** to undo your edits. Edited cards appear as **Manual** in Settings. Choosing a preset clears that card's override. The layout adapts when you hide cards and restores the saved sizes when you bring them back.
 
 The portable build targets Windows 10 version 2004 or newer and Windows 11. It includes .NET, the Windows App SDK and the local caption runtime.
 

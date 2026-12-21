@@ -87,12 +87,31 @@ internal sealed partial class MainWindow
             await Press(_panels[0], "Stop");
             if (_speech.Buffer.Lines.Length > 0 || _compact) throw new Exception("Stop");
             await Press(_bar, "Edit tile sizes");
-            Layout.Resize(Tiles, 5, false, 750); PreviewResize(); await Capture("edit");
+            var balanced = _boxes;
+            Layout.Resize(Tiles, 1, true, 360); PreviewResize();
+            if (_boxes[4].Height != 244 || new[] { 0, 2, 3, 5 }.Any(i => _boxes[i] != balanced[i]))
+                throw new Exception("Height changed an adjacent column");
+            Layout.Resize(Tiles, 3, true, 341); PreviewResize();
+            Layout.Resize(Tiles, 2, true, 320); PreviewResize();
+            if (_boxes.Values.Select(b => b.Height).Distinct().Count() != 6 ||
+                _grips.Values.Any(g => g.Wide.Visibility != Visibility.Visible || g.Tall.Visibility != Visibility.Visible))
+                throw new Exception("Independent tile handles");
+            await Capture("edit");
             await Press(_bar, "Save tile sizes");
+            var varied = _boxes;
+            await Capture("individual-heights");
+            await Press(_bar, "Edit tile sizes");
+            Layout.Resize(Tiles, 1, true, 244); PreviewResize();
+            await Press(_bar, "Cancel");
+            if (!_boxes.SequenceEqual(varied)) throw new Exception("Cancel changed the saved layout");
+            await Press(_bar, "Edit tile sizes");
+            Layout.Resize(Tiles, 5, false, 750); PreviewResize();
+            await Press(_bar, "Save tile sizes");
+            var staggered = _boxes;
             await Press(_bar, "Settings"); await Capture("settings");
             _prefs.Tiles[4].Enabled = false; Relayout(); HideSettings(); await Capture("five");
             _prefs.Tiles[4].Enabled = true; Relayout();
-            if (_boxes[5].Width != 750) throw new Exception("Manual restore");
+            if (_boxes[5].Width != 750 || !_boxes.SequenceEqual(staggered)) throw new Exception("Manual restore");
             await Press(_panels[4], "Show the next four days");
             if (!_days) throw new Exception("Forecast row");
             _palette = "groups/1"; LightsTile(); await Capture("palette");
@@ -102,6 +121,9 @@ internal sealed partial class MainWindow
             await Task.Delay(160);
             if (!Dark) throw new Exception("System theme change");
             _palette = null; _days = false; _prefs.Tiles[5].Preset(1); Relayout(false);
+            await Capture("dark-individual-heights");
+            foreach (var tile in _prefs.Tiles) tile.Preset(1);
+            Relayout(false);
             await Capture("dark");
             await Press(_panels[0], "Listen");
             await Capture("dark-listening");

@@ -98,8 +98,8 @@ internal sealed partial class MainWindow
             return;
         }
         var f = _forecast;
-        bool small = w < 485;
-        double bottom = h > 400 ? 172 : small ? 120 : 111, y = h - bottom - 13;
+        bool small = w < 485, shortCard = h < 284, tall = h >= 460;
+        double bottom = tall ? 172 : shortCard ? 103 : small ? 120 : 111, y = h - bottom - (shortCard ? 8 : 13);
         c.Heading(Mark.Pin, place.Name.Split(',')[0], w, small ? 144 : 180);
         var range = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5,
             VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
@@ -109,8 +109,8 @@ internal sealed partial class MainWindow
             range.Children.Add(Text($"{(i == 0 ? f.High : f.Low)}°", small ? 17 : 22, Muted));
         }
         c.At(new Grid { Children = { range } }, w - 160, 12, 138, 40);
-        double center = (y + 53) / 2, size = h > 400 ? 222 : small ? 102 : 134;
-        double degrees = h > 400 ? 105 : small ? 60 : 76;
+        double center = (y + 53) / 2, size = Math.Min(tall ? 222 : small ? 102 : 134, (y - 54) * 1.13);
+        double degrees = Math.Min(tall ? 105 : small ? 60 : 76, y - 84);
         double sumHeight = Math.Min(y - 54, degrees + 30);
         c.Label(f.Degrees + "°", 19, center - sumHeight / 2 - 5, w - size - 40, sumHeight - 22, degrees, Ink, true).Type(520, -70);
         c.Label(_weatherStale ? "Last forecast" : Forecast.Description(f.Code), 23, center + sumHeight / 2 - 30, w - size - 30,
@@ -248,8 +248,9 @@ internal sealed partial class MainWindow
         }
         double appWidth = w < 448 ? 111 : 180;
         c.Label(t.App, w - appWidth - 25, 13, appWidth, 40, 19, Muted, false, TextAlignment.Right);
-        bool wide = w >= 570 && h < 400, tall = h >= 400;
-        double artSize = tall ? Math.Min(w * .35, 164) : wide ? 108 : 76, y = wide ? (h - artSize) / 2 - 11 : tall ? 100 : 55;
+        bool tall = h >= 500, wide = w >= 570 && !tall, tight = !wide && h < 276;
+        double artSize = tall ? Math.Min(w * .35, 164) : wide ? Math.Min(h - 158, 108) : tight ? 62 : 76;
+        double y = wide ? (h - artSize) / 2 - 11 : tall ? Math.Min(100, h - 433) : 55;
         var art = c.At(Round(Pad, 16), 25, y, artSize, artSize);
         var stack = new Grid { Children = { Landscape() } }; art.Child = stack;
         if (t.Art != null)
@@ -259,11 +260,11 @@ internal sealed partial class MainWindow
         double x = artSize + 42, end = wide ? w - 253 : w - 20;
         c.Label(t.Title, x, y + artSize / 2 - 38, end - x, 44, tall ? 41 : wide ? 32 : 25, Ink, true).Type(620, -40);
         c.Label(string.IsNullOrWhiteSpace(t.Artist) ? (t.Playing ? "Playing" : "Paused") : t.Artist, x, y + artSize / 2 + 4, end - x, 34, tall ? 27 : wide ? 22 : 17, Muted);
-        double mid = wide ? w - 135 : w / 2, ty = wide ? y + artSize / 2 : tall ? h - 204 : h - 53;
+        double mid = wide ? w - 135 : w / 2, ty = wide ? y + artSize / 2 : tall ? h - 204 : tight ? h - 96 : h - 53;
         double delta = wide ? 81 : 93;
         void TransportButton(string name, int side, bool allowed, Transport action)
         {
-            double d = side == 0 ? (wide ? 80 : tall ? 102 : 62) : 58;
+            double d = side == 0 ? (wide ? 80 : tall ? 102 : tight ? 56 : 62) : 58;
             var button = c.At(Btn(name, () => _ = SendMedia(action), bg: side == 0 ? Accent : Clear, color: side == 0 ? Black : Ink, iconOnly: true), mid + side * delta - d / 2, ty - d / 2, d, d);
             button.CornerRadius = new(d / 2);
             button.Content = TransportMark(side, t.Playing);
@@ -273,7 +274,7 @@ internal sealed partial class MainWindow
         TransportButton("Previous", -1, t.Previous, Transport.Previous);
         TransportButton(t.Playing ? "Pause" : "Play", 0, t.Toggle, Transport.Toggle);
         TransportButton("Next", 1, t.Next, Transport.Next);
-        double trackY = wide ? h - 80 : tall ? h - 119 : 128, width = w - 56;
+        double trackY = wide ? h - 80 : tall ? h - 119 : tight ? h - 66 : (h - 276) * .5 + 128, width = w - 56;
         var line = c.At(new Canvas { Background = Brush(Clear), ManipulationMode = ManipulationModes.None }, 28, trackY, width, 47);
         _timeline = line; line.At(Round(Dark ? "50535C" : "D3D7DD", 4), 0, 21, width, 5);
         _played = line.At(Round(Ink, 4), 0, 21, 0, 5);

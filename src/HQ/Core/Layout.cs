@@ -11,7 +11,8 @@ public static class Layout
 {
     public static readonly string[] Titles = ["Live captions", "Favorite lights", "Now playing", "Shelly plug", "Weather", "PC performance"];
     public static int Mask(Tile[] tiles) => Enumerable.Range(0, 6).Sum(i => tiles[i].Enabled ? 1 << i : 0);
-    const int Gap = 16, Span = 1884, Base = 345;
+    const int Gap = 16, Span = 1884, Base = 345, Top = 84, Height = 620;
+    public const int MinHeight = 244;
     static int Limit(double x, int min, int max) => Math.Clamp((int)Math.Round(x), min, max);
 
     public static Dictionary<int, Box> Arrange(Tile[] tiles, bool listening = false)
@@ -41,10 +42,12 @@ public static class Layout
     {
         Dictionary<int, Box> rects = [];
         bool strip = live && (mask & 32) != 0;
-        int y = strip ? new[] { 86, 104, 126 }[t[5].Size] : 84, height = 704 - y;
+        int y = strip ? new[] { 86, 104, 126 }[t[5].Size] : Top, height = Top + Height - y;
         if (strip) rects[5] = new(184, 4, 1414, y - 8);
         int[] ids = Enumerable.Range(0, strip ? 5 : 6).Where(i => (mask & 1 << i) != 0).ToArray();
         bool Fixed(int i) => !live && t[i].SetW == mask && t[i].W > 0;
+        bool Sized(int i) => !live && t[i].SetH == mask && t[i].H > 0;
+        int SingleHeight(int i) => Sized(i) ? Math.Clamp(t[i].H, MinHeight, Height) : height;
         double Weight(int i) => area?[i] ?? (t[i].Size switch { 0 => .45, 2 => 1.9, _ => 1 });
         void Row(int[] items, int x, int top, int width, int h)
         {
@@ -85,12 +88,26 @@ public static class Layout
             int h = height - Gap;
             double a = upper.Average(Weight), b = lower.Average(Weight);
             int split = Limit(area != null ? h * a / (a + b) : 274 + (h - 548) * a / (a + b), 274, h - 274);
-            if (!live)
-            {
-                int id = items.Where(i => t[i].SetH == mask && t[i].H > 0).OrderByDescending(i => t[i].OrderH).FirstOrDefault(-1);
-                if (id >= 0) split = Limit(upper.Contains(id) ? t[id].H : h - t[id].H, 274, h - 274);
-            }
             Row(upper, x, y, w, split); Row(lower, x, y + split + Gap, w, h - split);
+            if (!items.Any(Sized)) return;
+
+            // Widths may be staggered. Only cards facing one another share vertical
+            // space. Resolve each shared edge independently, including the gutter.
+            var sizes = items.ToDictionary(i => i, _ => h - MinHeight);
+            foreach (int u in upper)
+            foreach (int l in lower)
+            {
+                var above = rects[u]; var below = rects[l];
+                if (above.X + above.Width + Gap <= below.X || below.X + below.Width + Gap <= above.X) continue;
+                int edge = split;
+                if (Sized(u) && (!Sized(l) || t[u].OrderH >= t[l].OrderH)) edge = t[u].H;
+                else if (Sized(l)) edge = h - t[l].H;
+                edge = Math.Clamp(edge, MinHeight, h - MinHeight);
+                sizes[u] = Math.Min(sizes[u], edge);
+                sizes[l] = Math.Min(sizes[l], h - edge);
+            }
+            foreach (int i in upper) rects[i] = rects[i] with { Height = sizes[i] };
+            foreach (int i in lower) rects[i] = rects[i] with { Height = sizes[i], Y = y + height - sizes[i] };
         }
         // Prefer reading order when several arrangements give the same area ratios.
         (int[] Order, double Loss) Split(int[] r, int room)
@@ -134,10 +151,14 @@ public static class Layout
                 if (cost + .004 < loss) { side = i; rest = fit.Order; loss = cost; wide = guess; }
             }
             if (Fixed(side)) wide = Limit(t[side].W, Base, 1162);
-            rects[side] = new(18, y, wide, height);
+            rects[side] = new(18, y, wide, SingleHeight(side));
             Grid(rest, 18 + wide + Gap, Span - wide - Gap);
         }
-        else if (ids.Length <= 3) Row(ids, 18, y, Span, height);
+        else if (ids.Length <= 3)
+        {
+            Row(ids, 18, y, Span, height);
+            foreach (int i in ids) rects[i] = rects[i] with { Height = SingleHeight(i) };
+        }
         else Grid(ids.Length == 4 ? Split(ids, Span - Gap).Order : ids, 18, Span);
         return rects;
     }
@@ -145,9 +166,10 @@ public static class Layout
     public static (bool Reverse, int Max, int Anchor) Edge(Dictionary<int, Box> boxes, int id, bool vertical)
     {
         var b = boxes[id];
-        if (vertical) return (b.Y > 84, b.Height == 620 ? 0 : 330, 0);
-        if (b.Height == 620 && boxes.Count == 5) return (false, 1162, 0);
-        var peers = boxes.Values.Where(x => x.Y == b.Y && x.Height == b.Height).OrderBy(x => x.X).ToArray();
+        bool Side(Box box) => boxes.Count == 5 && box.X == 18;
+        if (vertical) return (b.Y > Top, boxes.Count <= 3 || Side(b) ? Height : Height - Gap - MinHeight, 0);
+        if (Side(b)) return (false, 1162, 0);
+        var peers = boxes.Values.Where(x => !Side(x) && (x.Y == Top) == (b.Y == Top)).OrderBy(x => x.X).ToArray();
         if (peers.Length < 2) return (false, 0, 0);
         int anchor = peers.Length == 3 && peers[1] == b ? peers[0].Width : 0;
         return (peers[^1] == b, peers.Sum(x => x.Width) - Base * (peers.Length - 1) - Math.Max(0, anchor - Base), anchor);

@@ -60,6 +60,62 @@ Assert(Layout.Arrange(prefs.Tiles).SequenceEqual(original) && prefs.Tiles[5].Man
 prefs.Tiles[5].Preset(1);
 Assert(!prefs.Tiles[5].Manual && Layout.Arrange(prefs.Tiles).SequenceEqual(grid), "manual reset");
 
+// Changing the height of a tile should never change the height of a sibling in its row.
+var independent = new Preferences().Tiles;
+Layout.Resize(independent, 1, true, 350);
+var taller = Layout.Arrange(independent);
+Assert(taller[1].Height == 350 && taller[4].Height == 254 && taller[4].Y == 450, "one divider moves");
+Assert(new[] { 0, 2, 3, 5 }.All(i => taller[i] == grid[i]), "adjacent columns unchanged");
+Layout.Resize(independent, 3, true, 320);
+Layout.Resize(independent, 2, true, 300);
+var varied = Layout.Arrange(independent);
+Assert(varied.Values.Select(b => b.Height).Distinct().Count() == 6, "six distinct heights");
+Assert(Layout.Edge(varied, 1, false).Anchor == varied[0].Width && Layout.Edge(varied, 5, false).Reverse, "width grips on staggered rows");
+Assert(Layout.Edge(varied, 3, true).Reverse && !Layout.Edge(varied, 0, true).Reverse, "height grip directions");
+var restored = JsonSerializer.Deserialize<Tile[]>(JsonSerializer.Serialize(independent))!;
+restored[4].Enabled = false;
+_ = Layout.Arrange(restored);
+restored[4].Enabled = true;
+_ = Layout.Arrange(restored, true);
+Assert(Layout.Arrange(restored).SequenceEqual(varied), "restore individual heights after hiding, listening and restarting");
+restored[1].Preset(1);
+Assert(Layout.Arrange(restored)[1] == grid[1] && Layout.Arrange(restored)[3] == varied[3], "reset one height");
+Layout.Resize(independent, 4, true, 310);
+Assert(Layout.Arrange(independent)[1].Height == 294 && Layout.Arrange(independent)[4].Height == 310, "reverse drag takes precedence");
+
+for (int mask = 1; mask < 64; mask++)
+{
+    var tiles = new Preferences().Tiles;
+    for (int i = 0; i < 6; i++)
+    {
+        tiles[i].Enabled = (mask & 1 << i) != 0;
+        tiles[i].Size = random.Next(3);
+    }
+    for (int round = 0; round < 5; round++)
+    foreach (int id in Layout.Arrange(tiles).Keys)
+    {
+        var boxes = Layout.Arrange(tiles);
+        var horizontal = Layout.Edge(boxes, id, false);
+        if (horizontal.Max > 0)
+            Layout.Resize(tiles, id, false, random.Next(345, horizontal.Max + 1), horizontal.Anchor);
+        var before = Layout.Arrange(tiles);
+        var vertical = Layout.Edge(before, id, true);
+        int desired = round switch { 0 => Layout.MinHeight, 1 => vertical.Max, _ => random.Next(Layout.MinHeight, vertical.Max + 1) };
+        Layout.Resize(tiles, id, true, desired);
+        var after = Layout.Arrange(tiles);
+        Assert(after[id].Height == desired, "requested height");
+        foreach (var (other, box) in after)
+        {
+            Assert(box.Y >= 84 && box.Y + box.Height <= 704 && box.Height >= Layout.MinHeight, "resized bounds");
+            Assert(box.X == before[other].X && box.Width == before[other].Width, "height preserves horizontal geometry");
+            if (other != id && (before[other].Y == 84) == (before[id].Y == 84))
+                Assert(before[other] == box, "independent row heights");
+            Assert(after.All(p => p.Key == other || p.Value.X >= box.X + box.Width + 16 || box.X >= p.Value.X + p.Value.Width + 16 ||
+                p.Value.Y >= box.Y + box.Height + 16 || box.Y >= p.Value.Y + p.Value.Height + 16), "gutters after repeated edits");
+        }
+    }
+}
+
 var c = new CaptionBuffer();
 var deferred = new Queue<Action>();
 using (var client = new Speech(deferred.Enqueue))
@@ -113,8 +169,11 @@ if (args.Contains("--ci-sensors") && Environment.GetEnvironmentVariable("GITHUB_
     Assert(saved != secret && Preferences.Reveal(saved) == secret, "Windows credential protection");
     var roundTrip = new Preferences { Source = 2, Pins = ["lights/1"], HueKey = saved, Model = "small", ApprovedModels = ["small"] };
     Layout.Resize(roundTrip.Tiles, 4, false, 708);
+    Layout.Resize(roundTrip.Tiles, 0, true, 352);
+    Layout.Resize(roundTrip.Tiles, 2, true, 270);
     roundTrip.Save();
     var loaded = Preferences.Read();
+    Assert(Layout.Arrange(loaded.Tiles).SequenceEqual(Layout.Arrange(roundTrip.Tiles)), "individual dimensions on disk");
     Assert(loaded.Model == "small" && loaded.CanUseModel("small") && !loaded.CanUseModel("medium"), "model selection and approval survive restart");
     Assert(loaded.Tiles[4].Manual && Layout.Arrange(loaded.Tiles)[4].Width == 708
         && loaded.Pins.Single() == "lights/1" && loaded.Source == 2, "preferences survive restart");

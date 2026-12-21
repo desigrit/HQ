@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
         void Change(double delta)
         {
             if (_draft == null || before == null) return;
-            int desired = Math.Clamp(size + 8 * (int)Math.Round(delta * (edge.Reverse ? -1 : 1) / 8), vertical ? 274 : 345, edge.Max);
+            int desired = Math.Clamp(size + 8 * (int)Math.Round(delta * (edge.Reverse ? -1 : 1) / 8), vertical ? Layout.MinHeight : 345, edge.Max);
             if (desired == (vertical ? _boxes[id].Height : _boxes[id].Width)) return;
             _draft[id] = before with { };
             if (desired != size) Layout.Resize(_draft, id, vertical, desired, edge.Anchor);
