@@ -78,8 +78,9 @@ internal sealed partial class MainWindow : Window
         for (int i = 0; i < Layout.Count; i++)
         {
             _panels[i] = new Canvas();
-            if (i == Layout.GitHub) _gitLayers.Children.Add(_panels[i]);
-            _frames[i] = new Border { CornerRadius = new(32), Child = i == Layout.GitHub ? _gitLayers : _panels[i] };
+            var layers = i switch { Layout.GitHub => _gitLayers, Layout.Shelly => _powerLayers, _ => null };
+            layers?.Children.Add(_panels[i]);
+            _frames[i] = new Border { CornerRadius = new(32), Child = layers == null ? _panels[i] : layers };
             _frames[i].Named(Layout.Titles[i]);
             _board.Children.Add(_frames[i]);
         }
@@ -94,7 +95,7 @@ internal sealed partial class MainWindow : Window
         AppWindow.Changed += (_, change) =>
         {
             if (_loaded && !_closed && (change.DidVisibilityChange || change.DidPresenterChange))
-                GitHubTile();
+                RefreshCardMotion();
         };
         _root.Loaded += (_, _) =>
         {
@@ -117,9 +118,18 @@ internal sealed partial class MainWindow : Window
             Ui.Activated = null;
             _systemUi.AnimationsEnabledChanged -= SystemMotionChanged;
             StopBranchFlow();
+            StopPowerEdge();
             _closed = true; _tray.Dispose(); _clock.Stop(); _life.Cancel(); _speech.Dispose(); StopServices();
         };
         if (App.Testing) AppWindow.ResizeClient(new SizeInt32(1920, 720));
+    }
+
+    bool CardMotion => Motion && (App.Testing || _systemUi.AnimationsEnabled);
+    void RefreshCardMotion()
+    {
+        if (!_loaded || _closed) return;
+        GitHubTile();
+        UpdatePower();
     }
 
     // Some WinAppSDK versions expose IVectorView but no IIterable for this collection.

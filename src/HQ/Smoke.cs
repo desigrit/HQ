@@ -134,13 +134,18 @@ internal sealed partial class MainWindow
             _metrics[^1] = new(45, 39, 7.5, 23.6, 11, "demo") { At = sampleTime };
             int[] hour = [123,128,113,121,122,142,143,171,173,168,159,254,503,589,567,601,612,584,617,622,602,562,603,640,611,641,667,578,608,602,610,
                 230,181,182,173,171,170,174,173,207,201,197,222,211,228,247,265,291,545,562,669,661,753,784,745,702,672,669,665,685,684];
-            var captureTime = DateTimeOffset.Now;
-            for (int i = 0; i <= 1800; i++)
+            void SeedPower(double target)
             {
-                int minute = i / 30;
-                double watts = hour[minute] + (hour[Math.Min(60, minute + 1)] - hour[minute]) * (i % 30) / 30d;
-                _history.Add(captureTime.AddSeconds(i * 2 - 3600), watts);
+                var captureTime = DateTimeOffset.Now;
+                _history = new History();
+                for (int i = 0; i <= 1800; i++)
+                {
+                    int minute = i / 30;
+                    double watts = hour[minute] + (hour[Math.Min(60, minute + 1)] - hour[minute]) * (i % 30) / 30d;
+                    _history.Add(captureTime.AddSeconds(i * 2 - 3600), watts + (target - watts) * PowerTone.Smooth((i - 1680) / 120d));
+                }
             }
+            SeedPower(684);
             Relayout(false); await Capture("dashboard");
             CheckHeaders();
             if (_brightnessButton?.Content is not AnimatedVisualPlayer sun || sun.Duration <= TimeSpan.Zero ||
@@ -270,6 +275,47 @@ internal sealed partial class MainWindow
             }
             if (hot < 80 || changed < 50) throw new Exception($"Missing moving gold border ({hot} gold, {changed} changed)");
             File.WriteAllText("branch.ok", $"Gold border pixels {hot}, changed pixels {changed}, frames advanced {flow.Frames - frames}.");
+            var edge = _powerEdge ?? throw new Exception("No Shelly edge");
+            var plugBox = _boxes[Layout.Shelly];
+            int travel = 0;
+            for (int x = 32; x < plugBox.Width - 32; ++x)
+            {
+                int offset = ((plugBox.Y + 1) * 1920 + plugBox.X + x) * 4;
+                if (Math.Abs(gold[offset+2] - moved[offset+2]) > 12) travel++;
+            }
+            if (!edge.Moving || travel < 18 || _powerLayers.Children[0].IsHitTestVisible)
+                throw new Exception($"Shelly moving edge or hit testing failed ({travel} changed)");
+            async Task CheckPower(int watts, string color, double minGreen, double maxGreen)
+            {
+                SeedPower(watts);
+                UpdatePower();
+                var pixels = await Capture("shelly-" + color, 820);
+                if (_powerEdge != edge || edge.Tone != PowerTone.At(watts) || _watt?.Text != watts.ToString() ||
+                    _powerLive?.Visibility != Visibility.Visible || ((SolidColorBrush)_powerLive.Fill).Color != Brush(Accent).Color)
+                    throw new Exception($"Shelly reading, edge or Live dot at {watts} W");
+                // Measure the hue of the composited upper edge relative to the charcoal card.
+                double red = 0, green = 0;
+                for (int x = 40; x < plugBox.Width - 40; x++)
+                {
+                    int offset = ((plugBox.Y + 1) * 1920 + plugBox.X + x) * 4;
+                    green += pixels[offset+1] - 41;
+                    red += pixels[offset+2] - 39;
+                }
+                if (red < 1000 || green/red < minGreen || green/red > maxGreen)
+                    throw new Exception($"Expected {color} Shelly edge at {watts} W, red {red}, green {green}");
+            }
+            await CheckPower(500, "gold", .61, .99);
+            await CheckPower(700, "orange", .30, .59);
+            await CheckPower(900, "red", .04, .27);
+            _inspecting = DateTimeOffset.Now.AddMinutes(-55);
+            PowerNumber();
+            if (_powerLive!.Visibility == Visibility.Visible || _watt!.Text == "900" || edge.Tone != PowerTone.At(900))
+                throw new Exception("Inspecting history changed the live edge");
+            _inspecting = null;
+            SeedPower(400); UpdatePower();
+            await Capture("shelly-idle", 810);
+            if (_powerEdge != null || _powerLayers.Children.Count != 1 || edge.Moving)
+                throw new Exception("Idle Shelly edge did not stop");
             void BuildStatus(string status) => ApplyBuilds(liveBuilds with
                 { Runs = [liveBuilds.Runs[0] with { Status = status }, liveBuilds.Runs[1]] }, null);
             BuildStatus("success");
@@ -285,10 +331,19 @@ internal sealed partial class MainWindow
             await Capture("branch-failed", 320);
             if (_branchFlow?.Finishing != true) throw new Exception("No failure transition");
             Ui.Animations = _prefs.Animations = false;
+            SeedPower(1000); UpdatePower();
+            if (_powerEdge == null || _powerEdge.Moving || _powerEdge.Tone != PowerTone.At(900))
+                throw new Exception("Static high power color");
             BuildStatus("in_progress");
             if (_branchFlow != null) throw new Exception("Branch flow ignored reduced motion");
             await Capture("branch-static", 200);
+            _history.Add(DateTimeOffset.Now, double.NaN);
+            _powerMessage = "Offline"; UpdatePower();
+            if (_powerEdge != null || _powerLive!.Visibility == Visibility.Visible)
+                throw new Exception("Stale Shelly glow while offline");
+            _powerMessage = ""; SeedPower(684);
             Ui.Animations = _prefs.Animations = true; GitHubTile();
+            UpdatePower();
             await Task.Delay(360);
             ApplyBuilds(null, "Offline");
             if (_branchFlow != null) throw new Exception("Stale offline run still animating");
@@ -350,6 +405,7 @@ internal sealed partial class MainWindow
             Tiles[4].Preset(1); Relayout(false);
             await Press(_bar, "Edit layout");
             var home = _boxes[4];
+            if (_powerEdge != null) throw new Exception("Shelly animation remained active in layout editor");
             // Verify the actual WinUI content surface and both resize handles cover their intended targets.
             _board.UpdateLayout();
             foreach (var (id, editor) in _grips)

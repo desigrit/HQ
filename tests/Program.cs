@@ -306,6 +306,22 @@ trend.Add(start.AddSeconds(8), 30); trend.Add(start.AddSeconds(50), 0);
 var display = trend.Plot(start.AddSeconds(50), 300).ToArray();
 Assert(display.Select(r => r.Watts).SequenceEqual(new[] { 15, double.NaN, 30, double.NaN, 0 }), "preserve gaps and zero in display averages");
 Assert(trend.Inspect(start)?.Watts == 10 && trend.Inspect(start.AddSeconds(2))?.Watts == 20, "scrubbing uses raw samples");
+foreach (double idle in new[] { double.NaN, double.PositiveInfinity, -10, 0, 399.9, 400 })
+    Assert(PowerTone.At(idle).Strength == 0, "no edge on missing or low readings");
+foreach (var (watts, rgb) in new[] { (500, 0xFFC93C), (600, 0xFFA62D), (700, 0xFF831D), (800, 0xFF622B), (900, 0xFF4038) })
+{
+    var edge = PowerTone.At(watts).Edge;
+    Assert((edge.R << 16 | edge.G << 8 | edge.B) == rgb, $"Shelly edge at {watts} W");
+}
+Assert(PowerTone.At(900) == PowerTone.At(1800), "cap the effect above 900 W");
+for (int watts = 401; watts <= 900; watts++)
+{
+    var current = PowerTone.At(watts);
+    var before = PowerTone.At(watts - 1);
+    Assert(current.Strength > before.Strength && current.Strength - before.Strength < .005 &&
+        before.Edge.G - current.Edge.G is 0 or 1 && Math.Abs(before.Edge.B - current.Edge.B) <= 1,
+        "smoothly increasing Shelly glow");
+}
 Assert(Shelly.Parse(Parse("""{"meters":[{"power":12.4}]}""")) == 12.4 && Shelly.Parse(Parse("""{"apower":9}""")) == 9, "plug generations");
 var hue = Hue.Parse(Parse("""{"groups":{"2":{"type":"Room","name":"Desk","state":{"any_on":true},"action":{"bri":127,"xy":[1,0]}}},"lights":{"3":{"name":"Desk light","state":{"on":false}}},"scenes":{"42":{"group":"2","name":"Work"}}}"""));
 Assert(hue.Lights[0] == new Light("groups/2", "Desk", true, 50, true) && hue.Lights[1].Level == null && hue.Scenes[0].Group == "groups/2", "device abilities");
