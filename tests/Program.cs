@@ -128,6 +128,31 @@ prefs.ApprovedModels.Add("small");
 Assert(prefs.CanUseModel("small") && !prefs.CanUseModel("medium"), "separate model permission");
 var full = Layout.Arrange(prefs.Tiles);
 Assert(full.Count == 8 && full.Values.All(b => b.Width == 459 && b.Height == 302), "eight equal cards");
+Assert(Layout.Splits(8).SequenceEqual(new[] {3,4,5}) && Layout.FirstRow(8, 6) == 4, "all feasible splits for eight cards");
+for (int mask = 0; mask < 1 << Layout.Count; mask++)
+{
+    var splitTiles = new Preferences().Tiles;
+    for (int i = 0; i < splitTiles.Length; i++) splitTiles[i].Enabled = (mask & 1 << i) != 0;
+    var ids = Layout.Order(splitTiles).Where(id => splitTiles[id].Enabled).ToArray();
+    foreach (int n in Layout.Splits(ids.Length))
+    {
+        var edited = splitTiles.Select(t => t with { }).ToArray();
+        var split = Layout.Arrange(edited, topRow: n);
+        Assert(split.Values.Count(b => b.Y == 84) == n && ReadingOrder(split).SequenceEqual(ids), "row break preserves card order");
+        Assert(split.Values.GroupBy(b => b.Y).All(g => g.Sum(b => b.Width) + (g.Count()-1)*16 == 1884), "rows span dashboard");
+        Assert(Layout.Swap(edited, ids.First(), ids.Last()), "swap across custom rows");
+        Layout.Resize(edited, ids.First(), false, 774);
+        Layout.Resize(edited, ids.Last(), true, 351);
+        var changed = Layout.Arrange(edited, topRow: n);
+        Assert(changed[ids.First()].Y > 84 && changed[ids.Last()].Y == 84 && changed.Count(p => p.Value.Y == 84) == n,
+            "swapped cards keep their row break");
+        foreach (var (id, b) in changed)
+            Assert(b.Width >= 345 && b.Height >= 244 && !changed.Any(p => p.Key != id && p.Value.Intersects(b)),
+                "custom row resize fits");
+        if (edited[0].Enabled)
+            Assert(Layout.Arrange(edited, true, n).SequenceEqual(Layout.Arrange(edited, true)), "captions independent of grid split");
+    }
+}
 prefs.Tiles[Layout.Azure].Enabled = false;
 full = Layout.Arrange(prefs.Tiles);
 Assert(full.Count == 7 && full[6].Width >= 345 && full[5].Height >= 244, "seven-card layout");
@@ -344,12 +369,15 @@ if (args.Contains("--ci-sensors") && Environment.GetEnvironmentVariable("GITHUB_
     string saved = Preferences.Protect(secret);
     Assert(saved != secret && Preferences.Reveal(saved) == secret, "Windows credential protection");
     var roundTrip = new Preferences { Source = 2, Pins = ["lights/1"], HueKey = saved, Model = "small", ApprovedModels = ["small"],
-        MeterSeconds=60, GitHubRepo="dev/HQ" };
+        MeterSeconds=60, GitHubRepo="dev/HQ", TopRows = new() { [8] = 3 }, AzureAccount = saved,
+        AzureTenant = Guid.NewGuid(), AzureSubscription = Guid.NewGuid() };
     Layout.Resize(roundTrip.Tiles, 4, false, 708);
     Layout.Resize(roundTrip.Tiles, 0, true, 352);
     Layout.Resize(roundTrip.Tiles, 2, true, 270);
     roundTrip.Save();
     var loaded = Preferences.Read();
+    Assert(loaded.AzureTenant == roundTrip.AzureTenant && loaded.AzureSubscription == roundTrip.AzureSubscription &&
+        loaded.TopRows[8] == 3, "chosen directory and row split survive restart");
     Assert(loaded.MeterSeconds==60 && loaded.GitHubRepo=="dev/HQ", "meter window and pinned repository persist");
     Assert(Layout.Arrange(loaded.Tiles).SequenceEqual(Layout.Arrange(roundTrip.Tiles)), "individual dimensions on disk");
     Assert(loaded.Model == "small" && loaded.CanUseModel("small") && !loaded.CanUseModel("medium"), "model selection and approval survive restart");

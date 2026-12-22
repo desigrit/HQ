@@ -16,7 +16,8 @@ internal sealed partial class MainWindow
             bool loading = !_connectingAzure && signedIn && _prefs.AzureSubscription != Guid.Empty && _azureError == null;
             string message = _connectingAzure ? "Signing in with Microsoft…" : _azureError ??
                 (!signedIn ? "See this month’s spend and last month’s bill." :
-                 loading ? "Loading costs…" : "Choose an Azure subscription.");
+                 loading ? "Loading costs…" : _searchedAzure && _subscriptions.Length == 0
+                    ? "Check your Azure directory in Settings." : "Choose an Azure subscription.");
             double mid = (h + 52) / 2;
             var hint = c.Label(message, 24, mid - (loading ? 42 : 78), width, 84, small ? 18 : 21, Muted, false, TextAlignment.Center);
             hint.TextWrapping = TextWrapping.Wrap;

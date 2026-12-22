@@ -48,7 +48,10 @@ internal static class AzureBillingTests
         using var client = new HttpClient(http);
         var api = new AzureBilling(client, "test");
         var today = new DateOnly(2027, 1, 3);
-        check((await api.Subscriptions(default)).Single() == new AzureSubscription(Id, "Dev"), "active Azure subscriptions");
+        var available = await api.Subscriptions(default);
+        check(available.Length == 2 && available[0] == new AzureSubscription(Id, "Dev") &&
+            available[1].Label == "Old (Disabled)", "show limited subscriptions with their status");
+        await VerifyDirectories(check);
         var bill = await api.Read(Id, today, default);
         check(bill.Current?.ToString() == "$4.63" && bill.Previous?.ToString() == "$90.46" && bill.Invoiced,
             "Azure exact daily cost and paid bills by service period");
@@ -74,5 +77,45 @@ internal static class AzureBillingTests
         var adjusted = Preferences.Normalize(old);
         check(Layout.Order(adjusted.Tiles).SequenceEqual(new[] { 6, 5, 4, 3, 2, 1, 0, 7 }) && adjusted.Tiles[Layout.Azure].Enabled &&
             !adjusted.Tiles[1].Enabled && adjusted.Tiles[3].W == 524, "Azure appends to a saved seven-card order");
+    }
+
+    static async Task VerifyDirectories(Action<bool, string> check)
+    {
+        var personal = Guid.NewGuid();
+        var tenant = Guid.NewGuid();
+        var locked = Guid.NewGuid();
+        var home = new Responses(Json($$"""
+            {"value":[{"tenantId":"{{personal}}","displayName":"Personal"},{"tenantId":"{{tenant}}","displayName":"Default Directory"}],
+            "nextLink":"https://management.azure.com/tenants?page=2"}
+            """), Json($$"""
+            {"value":[{"tenantId":"{{locked}}","displayName":"Additional verification"},{"tenantId":"{{tenant}}","displayName":"Default Directory"}]}
+            """), Json("""{"value":[]}"""));
+        var benefit = new Responses(Json($$"""
+            {"value":[{"subscriptionId":"{{Id}}","displayName":"Visual Studio Enterprise","state":"Enabled"},
+            {"subscriptionId":"00000000-0000-0000-0000-000000000001","displayName":"Removed","state":"Deleted"},
+            {"subscriptionId":"00000000-0000-0000-0000-000000000002","displayName":"Another","state":"Warned"}]}
+            """));
+        using var first = new HttpClient(home);
+        using var second = new HttpClient(benefit);
+        var portal = new AzureBilling(first, "test");
+        var catalog = await portal.Discover(personal, (directory, _) =>
+        {
+            if (directory == personal) throw new Exception("Repeated home sign-in");
+            return Task.FromResult(directory == tenant ? new AzureBilling(second, "test") : null);
+        }, default);
+        check(catalog.Subscriptions.Length == 2 && catalog.Subscriptions[0].Id == Id &&
+            catalog.Subscriptions[0].Directory?.Id == tenant && catalog.Subscriptions[1].Label == "Another (Warned)",
+            "find a sponsored subscription in a second directory when personal sign-in has none");
+        check(catalog.NeedsSignIn.Single().Id == locked && !catalog.Partial && benefit.Requests.Count == 1 &&
+            home.Requests[0].Uri.AbsolutePath == "/tenants", "directory pagination, additional sign-in and deduplication");
+        using var limited = new HttpClient(new Responses(new(HttpStatusCode.Forbidden), Json($$"""
+            {"value":[{"subscriptionId":"{{Id}}","displayName":"Home","state":"Enabled"}]}
+            """)));
+        var partial = await new AzureBilling(limited, "test").Discover(personal, (_, _) => throw new Exception(), default);
+        check(partial.Partial && partial.Subscriptions.Single().Id == Id, "directory list unavailable keeps home results");
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        try { await portal.Discover(personal, (_, _) => throw new Exception(), stop.Token); throw new Exception("Canceled search"); }
+        catch (OperationCanceledException) { }
     }
 }

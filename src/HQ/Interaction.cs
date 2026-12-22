@@ -3,6 +3,8 @@ namespace HQ;
 internal sealed partial class MainWindow
 {
     Tile[]? _draft;
+    int _draftTop;
+    int SavedTop => _prefs.TopRows.GetValueOrDefault(_prefs.Tiles.Count(t => t.Enabled));
     sealed record Editor(Grid Frame, Button CardButton, TextBlock Size, Button Wide, Button Tall);
     readonly Dictionary<int, Editor> _grips = [];
     const string EditHint = "Drag or tap two cards to swap. Drag the arrows to resize.";
@@ -17,6 +19,7 @@ internal sealed partial class MainWindow
         if (Listening || _draft != null || _settings != null || Tiles.Count(t => t.Enabled) < 2) return;
         if (_dimming) SetDimmer(false);
         _draft = _prefs.Tiles.Select(t => t with { }).ToArray();
+        _draftTop = Layout.FirstRow(_draft.Count(t => t.Enabled), SavedTop);
         _palette = null;
         BuildEditor();
         Relayout(false);
@@ -141,7 +144,7 @@ internal sealed partial class MainWindow
     void PreviewResize(bool animate = false)
     {
         if (_draft == null) return;
-        var next = Layout.Arrange(_draft);
+        var next = Layout.Arrange(_draft, topRow: _draftTop);
         if (next.Count == _boxes.Count && next.All(p => _boxes.GetValueOrDefault(p.Key) == p.Value)) return;
         var old = _boxes;
         _boxes = next;
@@ -249,7 +252,13 @@ internal sealed partial class MainWindow
     void FinishEdit(bool save)
     {
         if (_draft == null) return;
-        if (save) { _prefs.Tiles = _draft; Save(); }
+        if (save)
+        {
+            int count = _draft.Count(t => t.Enabled);
+            if (count >= 6) _prefs.TopRows[count] = _draftTop;
+            _prefs.Tiles = _draft;
+            Save();
+        }
         _draft = null; _editHint = null;
         ClearEditor(); Relayout(false);
         if (Motion)

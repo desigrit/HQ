@@ -65,6 +65,8 @@ internal sealed partial class MainWindow
                 if (Layout.Order(Tiles)[0] != 4 || _boxes[4].X != 18 || _boxes[4].Y != 84)
                     throw new Exception("Saved order was not applied at startup");
                 if (_prefs.MeterSeconds != 60 || !_prefs.Tiles[6].Enabled) throw new Exception("GitHub or graph interval lost");
+                if (SavedTop != 3 || _boxes.Values.Count(b => b.Y == 84) != 3 || _boxes.Count != 8)
+                    throw new Exception("Saved three and five split was lost on restart");
                 if (_prefs.Brightness != 48 || Math.Abs(_shadeLayer.Opacity - .52) > .005 || !_prefs.Animations)
                     throw new Exception("Brightness or motion preference lost on restart");
                 File.WriteAllText("restart.ok", "Dark theme, brightness, motion and saved card order restored on startup.");
@@ -387,22 +389,53 @@ internal sealed partial class MainWindow
             Tiles[Layout.Azure].Enabled = true;
             Relayout(false); await Capture("azure-dark");
             CheckAzure("November bill");
+            await Press(_bar, "Edit layout");
+            if (_rowChoices == null || CancelOnBackground(new Point(Canvas.GetLeft(_rowChoices) + 28, 42)))
+                throw new Exception("Row selector dismissed the editor");
+            await Press(_rowChoices, "3 on top, 5 below");
+            await Capture("rows-edit", 410);
+            if (_boxes.Values.Count(b => b.Y == 84) != 3 || _boxes.Values.Count(b => b.Width == 364) != 5)
+                throw new Exception("Wrong card count for 3 + 5");
+            await Press(_bar, "Save layout");
+            await Capture("rows-three-five");
+            CheckAzure("Nov bill");
+            var threeFive = _boxes;
+            await Press(_bar, "Edit layout");
+            await Press(_rowChoices!, "4 on top, 4 below");
+            await Press(_rowChoices!, "5 on top, 3 below");
+            if (_boxes.Values.Count(b => b.Y == 84) != 5 || !CancelOnBackground(new Point(10, 100)) ||
+                !_boxes.SequenceEqual(threeFive)) throw new Exception("Cancel did not restore row choice");
             await Press(_panels[0], "Listen"); await Capture("azure-listening");
             CheckAzure("Nov bill");
             await Press(_panels[0], "Stop");
+            if (!_boxes.SequenceEqual(threeFive)) throw new Exception("Listening changed the row split");
+            await Press(_bar, "Edit layout");
+            await Press(_rowChoices!, "4 on top, 4 below");
+            await Press(_bar, "Save layout");
             Layout.Resize(Tiles, Layout.Azure, false, 345);
             Layout.Resize(Tiles, Layout.Azure, true, Layout.MinHeight);
             _statement = statement with { Current = new(124837.92m, "CAD"), Previous = new(158673.09m, "CAD"), Invoiced = false };
             Relayout(false); await Capture("azure-compact");
             CheckAzure("Nov cost");
             _prefs.AzureAccount = "test";
-            _subscriptions = [new(Guid.NewGuid(), "Studio"), new(Guid.NewGuid(), "Development")];
+            var directory = new AzureDirectory(Guid.NewGuid(), "Default Directory");
+            SetDirectories(new([new(Guid.NewGuid(), "Studio"), new(Guid.NewGuid(), "Visual Studio Enterprise", Directory: directory)],
+                [], false));
             _prefs.AzureSubscription = _subscriptions[0].Id;
             await InvokeButton(_panels[Layout.Azure].Children.OfType<Button>().Single());
             if (_page != AzurePage || _settings == null) throw new Exception("Open Azure from the bill");
             await Capture("azure-settings");
+            await Press(_options!.Children.OfType<Canvas>().ElementAt(2), "Visual Studio Enterprise");
+            if (_prefs.AzureTenant != directory.Id || _prefs.AzureSubscription != _subscriptions[1].Id)
+                throw new Exception("Subscription didn’t retain its Azure directory");
+            SetDirectories(new([], [directory], false));
+            ShowAzure();
+            await Capture("azure-directory");
+            if (!_options!.Children.OfType<Canvas>().SelectMany(c => c.Children.OfType<Button>())
+                .Any(b => AutomationProperties.GetName(b) == "Sign in to Default Directory"))
+                throw new Exception("Missing Azure directory sign-in");
             await Press(_options!.Children.OfType<Canvas>().First(), "Disconnect");
-            if (_statement != null || _prefs.AzureSubscription != Guid.Empty || _prefs.AzureAccount != "")
+            if (_statement != null || _prefs.AzureSubscription != Guid.Empty || _prefs.AzureAccount != "" || _prefs.AzureTenant != Guid.Empty)
                 throw new Exception("Azure disconnect kept billing information");
             HideSettings();
             Tiles[Layout.Azure].Preset(1);
@@ -531,7 +564,10 @@ internal sealed partial class MainWindow
             var lamp = _panels[1].Children.OfType<Border>().Single();
             if (lamp.Width > 286 || lamp.Height > 109) throw new Exception("Single favorite grew beyond its maximum size");
             await Capture("one-light");
-            Tiles[6].Enabled = true; Relayout(false);
+            Tiles[6].Enabled = Tiles[Layout.Azure].Enabled = true; Relayout(false);
+            await Press(_bar, "Edit layout");
+            await Press(_rowChoices!, "3 on top, 5 below");
+            await Press(_bar, "Save layout");
             await Press(_bar, "Dim HQ");
             _brightnessSlider!.Value = 48;
             await Press(_bar, "Dim HQ");

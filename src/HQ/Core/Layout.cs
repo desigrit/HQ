@@ -56,7 +56,14 @@ public static class Layout
         return -1;
     }
 
-    public static Dictionary<int, Box> Arrange(Tile[] tiles, bool listening = false)
+    const int MaxColumns = (Span + Gap) / (Base + Gap);
+    public static int[] Splits(int count) => count is >= 6 and <= Count
+        ? Enumerable.Range(count - MaxColumns, 2 * MaxColumns - count + 1).ToArray() : [];
+    public static int FirstRow(int count, int requested = 0) =>
+        count >= 6 && requested > 0 && requested <= MaxColumns && count - requested is > 0 and <= MaxColumns
+            ? requested : count == 7 ? 3 : (count + 1) / 2;
+
+    public static Dictionary<int, Box> Arrange(Tile[] tiles, bool listening = false, int topRow = 0)
     {
         int mask = Mask(tiles);
         if (mask == 0) return [];
@@ -80,10 +87,10 @@ public static class Layout
                 foreach (var (id, b) in basis) area[id] = ratio * b.Area;
             }
         }
-        return Solve(tiles, mask, false, area);
+        return Solve(tiles, mask, false, area, topRow);
     }
 
-    static Dictionary<int, Box> Solve(Tile[] t, int mask, bool live, double[]? area)
+    static Dictionary<int, Box> Solve(Tile[] t, int mask, bool live, double[]? area, int topRow = 0)
     {
         Dictionary<int, Box> rects = [];
         bool strip = live && (mask & 32) != 0;
@@ -129,7 +136,7 @@ public static class Layout
         void Grid(int[] items, int x, int w)
         {
             if (items.Length < 3) { Row(items, x, y, w, height); return; }
-            int n = items.Length == 7 ? 3 : (items.Length + 1) / 2;
+            int n = FirstRow(items.Length, topRow);
             var upper = items[..n]; var lower = items[n..];
             int h = height - Gap;
             double a = upper.Average(Weight), b = lower.Average(Weight);
