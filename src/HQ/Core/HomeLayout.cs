@@ -6,6 +6,10 @@ public static class HomeLayout
 {
     public const double Inset = 18, Gap = 10;
     public static int Columns(double width) => Math.Max(1, (int)((width - 2 * Inset + Gap) / 270));
+    public static int WidthForColumns(int columns) => (int)(270 * columns + 2 * Inset - Gap);
+    public static int MaxRows(double height) => height > 450 ? 4 : height >= 274 ? 3 : 2;
+    public static int Rows(double height, int columns, int pins) =>
+        Math.Clamp((pins + columns - 1) / columns, 2, MaxRows(height));
 
     public static double ButtonWidth(double width, int total, int countInRow)
     {

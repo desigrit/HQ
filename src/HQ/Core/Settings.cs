@@ -9,7 +9,10 @@ public enum ThemeMode { System = 0, Light = 1, Dark = 2 }
 public sealed class Preferences
 {
     public Tile[] Tiles { get; set; } = Enumerable.Range(0, Layout.Count).Select(_ => new Tile()).ToArray();
-    public Dictionary<int, int> TopRows { get; set; } = [];
+    // Read the 1.7.1 split once. Subsequent layouts follow the cards themselves.
+    [System.Text.Json.Serialization.JsonPropertyName("TopRows")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<int, int>? LegacyRows { get; set; }
     public int MeterSeconds { get; set; } = 30;
     public string GitHubRepo { get; set; } = "";
     public string AzureAccount { get; set; } = "";
@@ -63,7 +66,14 @@ public sealed class Preferences
             bool ordered = p.Tiles.Select(t => t.Position).Order().SequenceEqual(Enumerable.Range(0, next));
             p.Tiles = [..p.Tiles, new Tile { Enabled = p.Tiles.Any(t => t.Enabled), Position = ordered ? next : -1 }];
         }
-        p.TopRows ??= [];
+        if (p.LegacyRows != null)
+        {
+            var visible = Layout.Order(p.Tiles).Where(id => p.Tiles[id].Enabled).ToArray();
+            if (visible.Length >= 6 && p.LegacyRows.TryGetValue(visible.Length, out int top) &&
+                top is >= 1 and <= Layout.MaxColumns && visible.Length - top is >= 1 and <= Layout.MaxColumns)
+                for (int i = 0; i < visible.Length; i++) p.Tiles[visible[i]].Bottom = i >= top;
+            p.LegacyRows = null;
+        }
         p.AzureAccount ??= "";
         if (p.AzureAccount.Length == 0) p.AzureSubscription = p.AzureTenant = Guid.Empty;
         p.GitHubRepo ??= "";
@@ -98,6 +108,7 @@ public sealed record Place(string Name, double Latitude, double Longitude, strin
 public sealed record Tile
 {
     public bool Enabled { get; set; } = true;
+    public bool? Bottom { get; set; }
     public int Position { get; set; } = -1;
     public int Size { get; set; } = 1;
     public int W { get; set; }

@@ -3,14 +3,15 @@ namespace HQ;
 internal sealed partial class MainWindow
 {
     Tile[]? _draft;
-    int _draftTop;
-    int SavedTop => _prefs.TopRows.GetValueOrDefault(_prefs.Tiles.Count(t => t.Enabled));
+    Tile[]? _proposed;
+    Dictionary<int, Box>? _dragBoxes;
+    Layout.Slot? _slot;
     sealed record Editor(Grid Frame, Button CardButton, TextBlock Size, Button Wide, Button Tall);
     readonly Dictionary<int, Editor> _grips = [];
-    const string EditHint = "Drag or tap two cards to swap. Drag the arrows to resize.";
+    const string EditHint = "Drag cards into place. Tap two to swap. Drag the arrows to resize.";
     TextBlock? _editHint;
     uint? _editPointer;
-    int _picked = -1, _target = -1;
+    int _picked = -1;
     Border? _floating;
     Point _origin;
 
@@ -19,7 +20,6 @@ internal sealed partial class MainWindow
         if (Listening || _draft != null || _settings != null || Tiles.Count(t => t.Enabled) < 2) return;
         if (_dimming) SetDimmer(false);
         _draft = _prefs.Tiles.Select(t => t with { }).ToArray();
-        _draftTop = Layout.FirstRow(_draft.Count(t => t.Enabled), SavedTop);
         _palette = null;
         BuildEditor();
         Relayout(false);
@@ -41,7 +41,24 @@ internal sealed partial class MainWindow
             card.BorderBrush = Brush(Clear);
             card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             card.VerticalContentAlignment = VerticalAlignment.Stretch;
-            AutomationProperties.SetHelpText(card, "Drag to another card or select two cards to swap them.");
+            AutomationProperties.SetHelpText(card, "Drag or use the arrow keys to move. Select two cards to swap.");
+            card.KeyDown += (_, e) =>
+            {
+                if (_editPointer != null || _draft == null || e.Key is not
+                    (VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down)) return;
+                e.Handled = true;
+                ResetPick();
+                var b = _boxes[id];
+                var x = b.X + b.Width / 2d;
+                var slot = Layout.FindSlot(_boxes, id, x, b.Y + b.Height / 2d)!.Value;
+                if (e.Key is VirtualKey.Up or VirtualKey.Down)
+                {
+                    if (_boxes.Count <= 3 || slot.Bottom == (e.Key == VirtualKey.Down)) return;
+                    slot = Layout.FindSlot(_boxes, id, x, e.Key == VirtualKey.Up ? 88 : 700)!.Value;
+                }
+                else slot = slot with { Index = slot.Index + (e.Key == VirtualKey.Left ? -1 : 1) };
+                if (Layout.Insert(_draft, _boxes, id, slot)) PreviewResize(true);
+            };
             var dots = new Canvas { Width = 16, Height = 26 };
             for (int k = 0; k < 6; k++)
                 dots.At(new Ellipse { Fill = Brush(Muted) }, k % 2 * 10, k / 2 * 10, 5, 5);
@@ -86,20 +103,22 @@ internal sealed partial class MainWindow
     {
         foreach (var (id, g) in _grips)
         {
-            bool on = id == _picked || id == _target;
+            bool on = id == _picked;
             g.CardButton.BorderBrush = Brush(on ? (Dark ? Accent : "8C6200") : Clear);
-            g.CardButton.Background = Brush(id == _target ? (Dark ? "423925" : "FFF1C4") : Card);
+            g.CardButton.Background = Brush(on && _floating != null ? (Dark ? "423925" : "FFF1C4") : Card);
             AutomationProperties.SetItemStatus(g.CardButton, id == _picked ? "Selected" : "");
         }
         if (_editHint != null)
-            _editHint.Text = _picked < 0 ? EditHint : _target >= 0 ? "Release to swap with " + Layout.Titles[_target] :
-                _floating != null ? "Drop on another card to swap" : "Tap another card to swap with " + Layout.Titles[_picked];
+            _editHint.Text = _picked < 0 ? EditHint : _floating == null ? "Tap another card to swap with " + Layout.Titles[_picked] :
+                _proposed == null ? "Drag to a new position" : "Release to place " + Layout.Titles[_picked];
     }
 
     void ResetPick()
     {
         if (_floating != null) _board.Children.Remove(_floating);
-        _floating = null; _editPointer = null; _picked = _target = -1;
+        if (_dragBoxes != null && _draft != null) ShowPlacement(_dragBoxes);
+        _dragBoxes = null; _slot = null; _proposed = null;
+        _floating = null; _editPointer = null; _picked = -1;
         Highlight();
     }
 
@@ -119,6 +138,7 @@ internal sealed partial class MainWindow
         {
             if (Math.Abs(p.X - _origin.X) < 10 && Math.Abs(p.Y - _origin.Y) < 10) return;
             _picked = id;
+            _dragBoxes = _boxes;
             _floating = new Border { Background = Brush(Accent), CornerRadius = new(26), IsHitTestVisible = false,
                 Child = Text(Layout.Titles[id], 23, Black, true, TextAlignment.Center) };
             _board.At(_floating, 0, 0, 236, 58);
@@ -126,9 +146,17 @@ internal sealed partial class MainWindow
         }
         Canvas.SetLeft(_floating, Math.Clamp(p.X - 118, 18, 1666));
         Canvas.SetTop(_floating, Math.Clamp(p.Y - 90, 10, 646));
-        int hit = Layout.DropTarget(_boxes, id, p.X, p.Y);
-        if (hit == _target) return;
-        _target = hit; Highlight();
+        var slot = Layout.FindSlot(_dragBoxes!, id, p.X, p.Y);
+        if (slot == _slot) return;
+        _slot = slot;
+        _proposed = null;
+        if (slot.HasValue)
+        {
+            var copy = _draft.Select(t => t with { }).ToArray();
+            if (Layout.Insert(copy, _dragBoxes!, id, slot.Value)) _proposed = copy;
+        }
+        ShowPlacement(_proposed == null ? _dragBoxes! : Layout.Arrange(_proposed, pins: _prefs.Pins.Count));
+        Highlight();
     }
 
     void DropCard(int id, Point p)
@@ -136,15 +164,19 @@ internal sealed partial class MainWindow
         DragCard(id, p);
         _editPointer = null;
         if (_floating == null) { Pick(id); return; }
-        int target = _target;
+        if (_proposed != null) { _draft = _proposed; _dragBoxes = null; }
         ResetPick();
-        if (_draft != null && Layout.Swap(_draft, id, target)) PreviewResize(true);
+        if (Motion) Bounce(_grips[id].CardButton);
     }
 
     void PreviewResize(bool animate = false)
     {
         if (_draft == null) return;
-        var next = Layout.Arrange(_draft, topRow: _draftTop);
+        ShowPlacement(Layout.Arrange(_draft, pins: _prefs.Pins.Count), animate);
+    }
+
+    void ShowPlacement(Dictionary<int, Box> next, bool animate = true)
+    {
         if (next.Count == _boxes.Count && next.All(p => _boxes.GetValueOrDefault(p.Key) == p.Value)) return;
         var old = _boxes;
         _boxes = next;
@@ -158,7 +190,16 @@ internal sealed partial class MainWindow
         {
             var g = _grips[id];
             Box b = _boxes[id];
-            if (previous != null) Move(g.Frame, previous[id], b, 200);
+            if (previous != null)
+            {
+                var start = previous[id];
+                // A quick drag can cross several positions in one animation.
+                // Start from the current visual position so the card doesn't jump.
+                if (g.Frame.RenderTransform is CompositeTransform tx)
+                    start = new(start.X + (int)Math.Round(tx.TranslateX), start.Y + (int)Math.Round(tx.TranslateY),
+                        (int)Math.Round(start.Width * tx.ScaleX), (int)Math.Round(start.Height * tx.ScaleY));
+                Move(g.Frame, start, b, 200);
+            }
             else { g.Frame.RenderTransform = null; g.Frame.Place(b.X, b.Y, b.Width, b.Height); }
             g.CardButton.TabIndex = tab++; g.Wide.TabIndex = tab++; g.Tall.TabIndex = tab++;
             g.Size.Text = $"{b.Width} × {b.Height}";
@@ -252,13 +293,7 @@ internal sealed partial class MainWindow
     void FinishEdit(bool save)
     {
         if (_draft == null) return;
-        if (save)
-        {
-            int count = _draft.Count(t => t.Enabled);
-            if (count >= 6) _prefs.TopRows[count] = _draftTop;
-            _prefs.Tiles = _draft;
-            Save();
-        }
+        if (save) { _prefs.Tiles = _draft; Save(); }
         _draft = null; _editHint = null;
         ClearEditor(); Relayout(false);
         if (Motion)

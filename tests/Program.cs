@@ -128,22 +128,61 @@ prefs.ApprovedModels.Add("small");
 Assert(prefs.CanUseModel("small") && !prefs.CanUseModel("medium"), "separate model permission");
 var full = Layout.Arrange(prefs.Tiles);
 Assert(full.Count == 8 && full.Values.All(b => b.Width == 459 && b.Height == 302), "eight equal cards");
-Assert(Layout.Splits(8).SequenceEqual(new[] {3,4,5}) && Layout.FirstRow(8, 6) == 4, "all feasible splits for eight cards");
+var migrated = Preferences.Normalize(new() { LegacyRows = new() { [8] = 3 } });
+Assert(Layout.Arrange(migrated.Tiles).Values.Count(b => b.Y == 84) == 3 && migrated.LegacyRows == null, "retain the current layout on upgrade");
+var flow = new Preferences().Tiles;
+var slot = Layout.FindSlot(full, 3, 24, 550);
+Assert(slot == new Layout.Slot(true, 0) && Layout.Insert(flow, full, 3, slot.Value), "drag from top to beginning of bottom");
+var movedGrid = Layout.Arrange(flow);
+Assert(movedGrid[3].X == 18 && movedGrid[3].Y > 84 && movedGrid.Values.Count(b => b.Width == 364) == 5, "drag gives three plus five");
+Assert(Layout.FindSlot(movedGrid, 2, 382, 560) == new Layout.Slot(true, 1), "gutter inserts between adjacent cards");
+Assert(Layout.FindSlot(movedGrid, 2, 48, 22) == null, "release on header cancels drag");
+flow[5].Enabled = false;
+var seven = Layout.Arrange(flow);
+Assert(seven.Values.Count(b => b.Y == 84) == 3 && seven.Values.Count(b => b.Y > 84) == 4, "removed bottom card resizes neighbors");
+flow[5].Enabled = true;
+Assert(Layout.Arrange(flow).SequenceEqual(movedGrid), "show card in saved place");
+Assert(Layout.Insert(flow, movedGrid, 1, new(true, 2)), "insert into a full row");
+var overflow = Layout.Arrange(flow);
+Assert(overflow[1].Y > 84 && overflow.Values.Count(b => b.Y > 84) == 5 && overflow[7].Y == 84, "full row automatically makes space");
+var homeFlow = new Preferences().Tiles;
+var fourPins = Layout.Arrange(homeFlow, pins: 4);
+Assert(HomeLayout.Columns(fourPins[1].Width) == 2 && fourPins[1].Width > full[1].Width &&
+    Layout.Arrange(homeFlow, pins: 2).SequenceEqual(full), "Home makes space and gives it back when favorite count changes");
+Layout.Resize(homeFlow, 1, false, 402);
+Assert(Layout.Arrange(homeFlow, pins: 6)[1].Width == 402, "pins respect a manually sized Home");
+Assert(HomeLayout.Rows(302, 2, 5) == 3 && HomeLayout.Rows(302, 2, 4) == 2 && HomeLayout.Rows(244, 2, 5) == 2,
+    "Home fits extra rows when tall enough");
 for (int mask = 0; mask < 1 << Layout.Count; mask++)
 {
     var splitTiles = new Preferences().Tiles;
     for (int i = 0; i < splitTiles.Length; i++) splitTiles[i].Enabled = (mask & 1 << i) != 0;
     var ids = Layout.Order(splitTiles).Where(id => splitTiles[id].Enabled).ToArray();
-    foreach (int n in Layout.Splits(ids.Length))
+    var originalBoxes = Layout.Arrange(splitTiles);
+    foreach (var source in ids)
+    foreach (var target in new[] { (X: 25, Y: 180), (X: 1890, Y: 180), (X: 809, Y: 545), (X: 1890, Y: 545) })
+    {
+        var moved = splitTiles.Select(t => t with { }).ToArray();
+        var where = Layout.FindSlot(originalBoxes, source, target.X, target.Y)!.Value;
+        Layout.Insert(moved, originalBoxes, source, where);
+        var next = Layout.Arrange(moved, pins: 7);
+        Assert((next[source].Y > 84) == where.Bottom && next.Count == ids.Length, "insert into the indicated row");
+        foreach (var (id, rect) in next)
+            Assert(rect.Width >= 345 && rect.X >= 18 && rect.X + rect.Width <= 1902 &&
+                !next.Any(p => p.Key != id && p.Value.Intersects(rect)), "insertion fits at every visible card count");
+    }
+    if (ids.Length < 4) continue;
+    for (int n = Math.Max(1, ids.Length - Layout.MaxColumns); n <= Math.Min(Layout.MaxColumns, ids.Length - 1); n++)
     {
         var edited = splitTiles.Select(t => t with { }).ToArray();
-        var split = Layout.Arrange(edited, topRow: n);
+        for (int k = 0; k < ids.Length; k++) edited[ids[k]].Bottom = k >= n;
+        var split = Layout.Arrange(edited);
         Assert(split.Values.Count(b => b.Y == 84) == n && ReadingOrder(split).SequenceEqual(ids), "row break preserves card order");
         Assert(split.Values.GroupBy(b => b.Y).All(g => g.Sum(b => b.Width) + (g.Count()-1)*16 == 1884), "rows span dashboard");
         Assert(Layout.Swap(edited, ids.First(), ids.Last()), "swap across custom rows");
         Layout.Resize(edited, ids.First(), false, 774);
         Layout.Resize(edited, ids.Last(), true, 351);
-        var changed = Layout.Arrange(edited, topRow: n);
+        var changed = Layout.Arrange(edited);
         Assert(changed[ids.First()].Y > 84 && changed[ids.Last()].Y == 84 && changed.Count(p => p.Value.Y == 84) == n,
             "swapped cards keep their row break");
         foreach (var (id, b) in changed)
@@ -369,15 +408,16 @@ if (args.Contains("--ci-sensors") && Environment.GetEnvironmentVariable("GITHUB_
     string saved = Preferences.Protect(secret);
     Assert(saved != secret && Preferences.Reveal(saved) == secret, "Windows credential protection");
     var roundTrip = new Preferences { Source = 2, Pins = ["lights/1"], HueKey = saved, Model = "small", ApprovedModels = ["small"],
-        MeterSeconds=60, GitHubRepo="dev/HQ", TopRows = new() { [8] = 3 }, AzureAccount = saved,
+        MeterSeconds=60, GitHubRepo="dev/HQ", AzureAccount = saved,
         AzureTenant = Guid.NewGuid(), AzureSubscription = Guid.NewGuid() };
+    for (int k = 0; k < Layout.Count; k++) roundTrip.Tiles[k].Bottom = k >= 4;
     Layout.Resize(roundTrip.Tiles, 4, false, 708);
     Layout.Resize(roundTrip.Tiles, 0, true, 352);
     Layout.Resize(roundTrip.Tiles, 2, true, 270);
     roundTrip.Save();
     var loaded = Preferences.Read();
     Assert(loaded.AzureTenant == roundTrip.AzureTenant && loaded.AzureSubscription == roundTrip.AzureSubscription &&
-        loaded.TopRows[8] == 3, "chosen directory and row split survive restart");
+        loaded.Tiles[4].Bottom == true, "chosen directory and placement survive restart");
     Assert(loaded.MeterSeconds==60 && loaded.GitHubRepo=="dev/HQ", "meter window and pinned repository persist");
     Assert(Layout.Arrange(loaded.Tiles).SequenceEqual(Layout.Arrange(roundTrip.Tiles)), "individual dimensions on disk");
     Assert(loaded.Model == "small" && loaded.CanUseModel("small") && !loaded.CanUseModel("medium"), "model selection and approval survive restart");

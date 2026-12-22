@@ -260,12 +260,9 @@ internal sealed partial class MainWindow : Window
         _date = c.Label(now.ToString("ddd, MMM d"), 14, mid + 3, 186, 32, 19, Muted, false, TextAlignment.Center);
         double y = mid - 33;
         _layoutAction = null;
-        _rowChoices = null;
         if (_draft != null)
         {
-            AddRowChoices(c, y);
-            double end = _rowChoices == null ? 1560 : Canvas.GetLeft(_rowChoices) - 94;
-            _editHint = c.Label(EditHint, 208, 0, end - 216, h, 22, Muted, false, TextAlignment.Center);
+            _editHint = c.Label(EditHint, 240, 0, 1290, h, 22, Muted, false, TextAlignment.Center);
             _layoutAction = c.At(Btn("Save", () => FinishEdit(true), size: 25, bg: Accent, color: Black), 1580, y, 124, 66);
             _layoutAction.Named("Save layout");
         }
@@ -287,7 +284,7 @@ internal sealed partial class MainWindow : Window
         foreach (var message in _cardNotices.Values) _board.Children.Remove(message);
         _cardNotices.Clear();
         var old = _boxes;
-        _boxes = Layout.Arrange(Tiles, Listening, _draft == null ? SavedTop : _draftTop);
+        _boxes = Layout.Arrange(Tiles, Listening, _prefs.Pins.Count);
         _compact = Listening && _prefs.Tiles[5].Enabled;
         if (_compact && _dimming) _boxes[5] = _boxes[5] with { Width = _boxes[5].Width - (Layout.DimmerExpansion - Layout.StripControls) };
         PlaceNotice(); _previewStop?.Show(Listening);

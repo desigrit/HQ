@@ -65,7 +65,7 @@ internal sealed partial class MainWindow
                 if (Layout.Order(Tiles)[0] != 4 || _boxes[4].X != 18 || _boxes[4].Y != 84)
                     throw new Exception("Saved order was not applied at startup");
                 if (_prefs.MeterSeconds != 60 || !_prefs.Tiles[6].Enabled) throw new Exception("GitHub or graph interval lost");
-                if (SavedTop != 3 || _boxes.Values.Count(b => b.Y == 84) != 3 || _boxes.Count != 8)
+                if (_boxes.Values.Count(b => b.Y == 84) != 3 || _boxes.Count != 8)
                     throw new Exception("Saved three and five split was lost on restart");
                 if (_prefs.Brightness != 48 || Math.Abs(_shadeLayer.Opacity - .52) > .005 || !_prefs.Animations)
                     throw new Exception("Brightness or motion preference lost on restart");
@@ -389,10 +389,33 @@ internal sealed partial class MainWindow
             Tiles[Layout.Azure].Enabled = true;
             Relayout(false); await Capture("azure-dark");
             CheckAzure("November bill");
+            var originalEight = _prefs.Tiles;
+            var originalHome = _home;
+            _home = _home with { Lights = [.._home.Lights, new("lights/4", "Studio", true, 77, true)] };
+            _prefs.Pins.AddRange(["lights/3", "lights/4"]);
+            Relayout(false);
+            if (_panels[1].Children.OfType<Border>().Count() != 4 || HomeLayout.Columns(_boxes[1].Width) < 2)
+                throw new Exception("New pins did not make room in Home");
+            await Capture("responsive-pins", 380);
+            _prefs.Pins.RemoveRange(2, 2); _home = originalHome; Relayout(false);
+            void MoveCard(int id, Point to)
+            {
+                var from = _boxes[id];
+                _origin = new Point(from.X + from.Width / 2d, from.Y + from.Height / 2d);
+                DragCard(id, to);
+                DropCard(id, to);
+            }
             await Press(_bar, "Edit layout");
-            if (_rowChoices == null || CancelOnBackground(new Point(Canvas.GetLeft(_rowChoices) + 28, 42)))
-                throw new Exception("Row selector dismissed the editor");
-            await Press(_rowChoices, "3 on top, 5 below");
+            var originalGrid = _boxes;
+            _origin = new Point(_boxes[3].X + 130, 220);
+            var lowerLeft = new Point(98, 530);
+            DragCard(3, lowerLeft);
+            if (_boxes.Values.Count(b => b.Y == 84) != 3 || _boxes[3].Y == 84 ||
+                _proposed == null || !_prefs.Tiles.SequenceEqual(originalEight)) throw new Exception("Live insertion preview");
+            await Capture("drag-between-rows", 380);
+            ResetPick();
+            if (!_boxes.SequenceEqual(originalGrid)) throw new Exception("Canceled drag left cards displaced");
+            MoveCard(3, lowerLeft);
             await Capture("rows-edit", 410);
             if (_boxes.Values.Count(b => b.Y == 84) != 3 || _boxes.Values.Count(b => b.Width == 364) != 5)
                 throw new Exception("Wrong card count for 3 + 5");
@@ -401,17 +424,15 @@ internal sealed partial class MainWindow
             CheckAzure("Nov bill");
             var threeFive = _boxes;
             await Press(_bar, "Edit layout");
-            await Press(_rowChoices!, "4 on top, 4 below");
-            await Press(_rowChoices!, "5 on top, 3 below");
+            MoveCard(3, new Point(1850, 220));
+            MoveCard(4, new Point(1850, 220));
             if (_boxes.Values.Count(b => b.Y == 84) != 5 || !CancelOnBackground(new Point(10, 100)) ||
                 !_boxes.SequenceEqual(threeFive)) throw new Exception("Cancel did not restore row choice");
             await Press(_panels[0], "Listen"); await Capture("azure-listening");
             CheckAzure("Nov bill");
             await Press(_panels[0], "Stop");
             if (!_boxes.SequenceEqual(threeFive)) throw new Exception("Listening changed the row split");
-            await Press(_bar, "Edit layout");
-            await Press(_rowChoices!, "4 on top, 4 below");
-            await Press(_bar, "Save layout");
+            _prefs.Tiles = originalEight; Relayout(false);
             Layout.Resize(Tiles, Layout.Azure, false, 345);
             Layout.Resize(Tiles, Layout.Azure, true, Layout.MinHeight);
             _statement = statement with { Current = new(124837.92m, "CAD"), Previous = new(158673.09m, "CAD"), Invoiced = false };
@@ -499,14 +520,17 @@ internal sealed partial class MainWindow
                     throw new Exception("Incomplete touch targets on " + Layout.Titles[id]);
             }
             _origin = new Point(home.X + 250, home.Y + 150);
-            DropCard(4, new Point(640, 220));
-            if (_picked >= 0 || _floating != null || !_boxes.SequenceEqual(balanced)) throw new Exception("Drop in gutter");
-            var dest = new Point(_boxes[0].X + 310, _boxes[0].Y + 132);
+            DropCard(4, new Point(640, 55));
+            if (_picked >= 0 || _floating != null || !_boxes.SequenceEqual(balanced)) throw new Exception("Drop outside cards");
+            var dest = new Point(_boxes[0].X + 95, _boxes[0].Y + 132);
             DragCard(4, dest);
-            if (_picked != 4 || _target != 0 || _floating == null) throw new Exception("Drag preview");
+            if (_picked != 4 || _boxes[4].X != 18 || _floating == null) throw new Exception("Drag preview");
             await Capture("edit-dark");
             DropCard(4, dest);
-            if (_picked >= 0 || _target >= 0 || _floating != null || _boxes[4] != balanced[0]) throw new Exception("Drag swap");
+            if (_picked >= 0 || _proposed != null || _floating != null || _boxes[4].Y != 84) throw new Exception("Insert at start");
+            // Let the next card flow down and verify the original six-card proportions.
+            MoveCard(0, new Point(950, 570));
+            if (_boxes[4] != balanced[0]) throw new Exception("Reflow after a second move");
             await Press(_bar, "Save layout");
             await Capture("reordered");
             await Press(_bar, "Settings");
@@ -566,7 +590,9 @@ internal sealed partial class MainWindow
             await Capture("one-light");
             Tiles[6].Enabled = Tiles[Layout.Azure].Enabled = true; Relayout(false);
             await Press(_bar, "Edit layout");
-            await Press(_rowChoices!, "3 on top, 5 below");
+            if (_boxes.Values.Count(b => b.Y == 84) == 4)
+                MoveCard(_boxes.Where(p => p.Value.Y == 84).MaxBy(p => p.Value.X).Key, new Point(90, 510));
+            if (_boxes.Values.Count(b => b.Y == 84) != 3) throw new Exception("Unable to restore three top cards");
             await Press(_bar, "Save layout");
             await Press(_bar, "Dim HQ");
             _brightnessSlider!.Value = 48;

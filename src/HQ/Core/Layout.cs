@@ -7,7 +7,7 @@ public readonly record struct Box(int X, int Y, int Width, int Height)
         && Y < other.Y + other.Height && Y + Height > other.Y;
 }
 
-public static class Layout
+public static partial class Layout
 {
     public static readonly string[] Titles = ["Live captions", "Home", "Now playing", "Shelly plug", "Weather", "System info", "GitHub", "Azure"];
     public const int Count = 8, Shelly = 3, GitHub = 6, Azure = 7, StripControls = 202;
@@ -45,6 +45,7 @@ public static class Layout
                 tiles[tiles[slot].Enabled ? visible[next++] : slot].Position = slot;
         }
         (tiles[source].Position, tiles[target].Position) = (tiles[target].Position, tiles[source].Position);
+        (tiles[source].Bottom, tiles[target].Bottom) = (tiles[target].Bottom, tiles[source].Bottom);
         return true;
     }
 
@@ -56,14 +57,7 @@ public static class Layout
         return -1;
     }
 
-    const int MaxColumns = (Span + Gap) / (Base + Gap);
-    public static int[] Splits(int count) => count is >= 6 and <= Count
-        ? Enumerable.Range(count - MaxColumns, 2 * MaxColumns - count + 1).ToArray() : [];
-    public static int FirstRow(int count, int requested = 0) =>
-        count >= 6 && requested > 0 && requested <= MaxColumns && count - requested is > 0 and <= MaxColumns
-            ? requested : count == 7 ? 3 : (count + 1) / 2;
-
-    public static Dictionary<int, Box> Arrange(Tile[] tiles, bool listening = false, int topRow = 0)
+    public static Dictionary<int, Box> Arrange(Tile[] tiles, bool listening = false, int pins = 0)
     {
         int mask = Mask(tiles);
         if (mask == 0) return [];
@@ -87,10 +81,10 @@ public static class Layout
                 foreach (var (id, b) in basis) area[id] = ratio * b.Area;
             }
         }
-        return Solve(tiles, mask, false, area, topRow);
+        return Solve(tiles, mask, false, area, pins);
     }
 
-    static Dictionary<int, Box> Solve(Tile[] t, int mask, bool live, double[]? area, int topRow = 0)
+    static Dictionary<int, Box> Solve(Tile[] t, int mask, bool live, double[]? area, int pins = 0)
     {
         Dictionary<int, Box> rects = [];
         bool strip = live && (mask & 32) != 0;
@@ -98,6 +92,7 @@ public static class Layout
         if (strip) rects[5] = new(214, 4, 1408 - StripControls, y - 8);
         bool ordered = HasOrder(t);
         int[] ids = Order(t).Where(i => (!strip || i != 5) && (mask & 1 << i) != 0).ToArray();
+        bool placed = !live && ids.Length >= 4 && ids.Any(id => t[id].Bottom.HasValue);
         bool Fixed(int i) => !live && t[i].SetW == mask && t[i].W > 0;
         bool Sized(int i) => !live && t[i].SetH == mask && t[i].H > 0;
         int SingleHeight(int i) => Sized(i) ? Math.Clamp(t[i].H, MinHeight, Height) : height;
@@ -131,12 +126,14 @@ public static class Layout
                     left--; remain -= widths[i]; total -= Weight(i);
                 }
             }
+            if (!live && pins > 2 && items.Contains(1) && !Fixed(1))
+                FitFavorites(items.Except(locked).ToArray(), widths, h, pins);
             foreach (int i in items) { rects[i] = new(x, top, widths[i], h); x += widths[i] + Gap; }
         }
         void Grid(int[] items, int x, int w)
         {
             if (items.Length < 3) { Row(items, x, y, w, height); return; }
-            int n = FirstRow(items.Length, topRow);
+            int n = placed ? RowBreak(t, items) : items.Length == 7 ? 3 : (items.Length + 1) / 2;
             var upper = items[..n]; var lower = items[n..];
             int h = height - Gap;
             double a = upper.Average(Weight), b = lower.Average(Weight);
@@ -193,7 +190,7 @@ public static class Layout
             }
             else Grid(other, 1902 - controls, controls);
         }
-        else if (ids.Length == 5)
+        else if (ids.Length == 5 && !placed)
         {
             int side = 0, wide = 0; int[] rest = []; double loss = double.PositiveInfinity;
             var candidates = ordered ? ids.Take(1) : new int[] { 0, 2, 1, 3, 4, 5, GitHub, Azure }.Where(ids.Contains);
@@ -215,14 +212,15 @@ public static class Layout
             Row(ids, 18, y, Span, height);
             foreach (int i in ids) rects[i] = rects[i] with { Height = SingleHeight(i) };
         }
-        else Grid(ids.Length == 4 ? Split(ids, Span - Gap).Order : ids, 18, Span);
+        else Grid(ids.Length == 4 && !placed ? Split(ids, Span - Gap).Order : ids, 18, Span);
         return rects;
     }
 
     public static (bool Reverse, int Max, int Anchor) Edge(Dictionary<int, Box> boxes, int id, bool vertical)
     {
         var b = boxes[id];
-        bool Side(Box box) => boxes.Count == 5 && box.X == 18;
+        bool hasSide = boxes.Count == 5 && !boxes.Values.Any(v => v.X == 18 && v.Y > Top);
+        bool Side(Box box) => hasSide && box.X == 18;
         if (vertical) return (b.Y > Top, boxes.Count <= 3 || Side(b) ? Height : Height - Gap - MinHeight, 0);
         if (Side(b)) return (false, 1162, 0);
         var peers = boxes.Values.Where(x => !Side(x) && (x.Y == Top) == (b.Y == Top)).OrderBy(x => x.X).ToArray();
