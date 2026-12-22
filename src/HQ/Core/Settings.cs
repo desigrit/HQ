@@ -9,10 +9,12 @@ public enum ThemeMode { System = 0, Light = 1, Dark = 2 }
 public sealed class Preferences
 {
     public Tile[] Tiles { get; set; } = Enumerable.Range(0, Layout.Count).Select(_ => new Tile()).ToArray();
+    public Dictionary<int, int> TopRows { get; set; } = [];
     public int MeterSeconds { get; set; } = 30;
     public string GitHubRepo { get; set; } = "";
     public string AzureAccount { get; set; } = "";
     public Guid AzureSubscription { get; set; }
+    public Guid AzureTenant { get; set; }
     public bool[] Meters { get; set; } = [true, true, true];
     public int Source { get; set; }
     public Place? Location { get; set; }
@@ -61,8 +63,9 @@ public sealed class Preferences
             bool ordered = p.Tiles.Select(t => t.Position).Order().SequenceEqual(Enumerable.Range(0, next));
             p.Tiles = [..p.Tiles, new Tile { Enabled = p.Tiles.Any(t => t.Enabled), Position = ordered ? next : -1 }];
         }
+        p.TopRows ??= [];
         p.AzureAccount ??= "";
-        if (p.AzureAccount.Length == 0) p.AzureSubscription = Guid.Empty;
+        if (p.AzureAccount.Length == 0) p.AzureSubscription = p.AzureTenant = Guid.Empty;
         p.GitHubRepo ??= "";
         if (p.MeterSeconds != 60) p.MeterSeconds = 30;
         p.ApprovedModels ??= [];

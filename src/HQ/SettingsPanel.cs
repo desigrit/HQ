@@ -123,7 +123,7 @@ internal sealed partial class MainWindow
     }
     void TileSettings()
     {
-        var normal = Layout.Arrange(_prefs.Tiles);
+        var normal = Layout.Arrange(_prefs.Tiles, topRow: SavedTop);
         foreach (int id in Layout.Order(_prefs.Tiles))
         {
             int i = id;

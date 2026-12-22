@@ -6,6 +6,7 @@ internal sealed partial class MainWindow
     bool _dimming, _brightnessDirty;
     Button? _layoutAction, _brightnessButton;
     Canvas? _brightnessTray;
+    Canvas? _rowChoices;
     Slider? _brightnessSlider;
     double _dimRight, _dimY;
     Point? _lastTouch;
@@ -23,11 +24,60 @@ internal sealed partial class MainWindow
     bool CancelOnBackground(Point p)
     {
         if (_draft == null || _editPointer != null || Layout.DropTarget(_boxes, -1, p.X, p.Y) >= 0) return false;
+        if (_rowChoices is { } rows && p.X >= Canvas.GetLeft(rows) && p.X <= Canvas.GetLeft(rows) + rows.Width &&
+            p.Y >= Canvas.GetTop(rows) && p.Y <= Canvas.GetTop(rows) + rows.Height) return false;
         // Both the text button and the adjacent Settings action have their own click handlers.
         if (p.X >= 1580 && p.X <= 1902 && p.Y >= 9 && p.Y <= 75 &&
             (p.X <= 1704 || p.X >= 1720)) return false;
         FinishEdit(false);
         return true;
+    }
+
+    void AddRowChoices(Canvas c, double y)
+    {
+        int count = _boxes.Count;
+        var options = Layout.Splits(count);
+        if (options.Length == 0) return;
+        const double step = 123;
+        double width = step * options.Length + 10, left = 1558 - width;
+        c.Label("Rows", left - 91, y, 74, 66, 21, Muted, true, TextAlignment.Right);
+        var rows = _rowChoices = c.At(new Canvas(), left, y, width, 66);
+        rows.At(Round(Card, 33), 0, 0, width, 66);
+        var buttons = new List<(int Top, Button Option, Canvas Diagram)>();
+        void Select(int top)
+        {
+            if (_draft == null || _editPointer != null) return;
+            ResetPick();
+            _draftTop = top;
+            foreach (var (n, button, diagram) in buttons)
+            {
+                bool selected = n == top;
+                var ink = selected ? Bg : Muted;
+                Restyle(button, selected ? Ink : Card, ink);
+                foreach (var box in diagram.Children.OfType<Border>()) box.Background = Brush(ink);
+                AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
+            }
+            PreviewResize(true);
+        }
+        foreach (int n in options)
+        {
+            int bottom = count - n;
+            var option = Btn($"{n} + {bottom}", () => Select(n), size: 20);
+            string name = $"{n} on top, {bottom} below";
+            option.Named(name);
+            ToolTipService.SetToolTip(option, name);
+            var diagram = new Canvas { Width = 34, Height = 22, IsHitTestVisible = false };
+            void DrawRow(int columns, int offset)
+            {
+                double pitch = 36d / columns;
+                for (int i = 0; i < columns; i++) diagram.At(Round(Muted, 1.6), i * pitch, offset, pitch - 2, 9.5);
+            }
+            DrawRow(n, 0); DrawRow(bottom, 12);
+            ((StackPanel)option.Content).Children.Insert(0, diagram);
+            rows.At(option, 6 + buttons.Count * step, 6, step - 2, 54);
+            buttons.Add((n, option, diagram));
+        }
+        Select(_draftTop);
     }
 
     void AddDimmer(Canvas c, double right, double y)

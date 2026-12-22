@@ -6,7 +6,13 @@ using System.Text.Json;
 
 namespace HQ;
 
-internal sealed record AzureSubscription(Guid Id, string Name);
+internal sealed record AzureDirectory(Guid Id, string Name);
+internal sealed record AzureSubscription(Guid Id, string Name, string State = "Enabled", AzureDirectory? Directory = null)
+{
+    public string Label => State == "Enabled" ? Name : $"{Name} ({(State == "PastDue" ? "Past due" : State)})";
+}
+
+internal sealed record AzureDiscovery(AzureSubscription[] Subscriptions, AzureDirectory[] NeedsSignIn, bool Partial);
 
 internal readonly record struct AzureMoney(decimal Amount, string Currency)
 {
@@ -30,6 +36,7 @@ internal sealed class AzureBilling(HttpClient client, string token)
         var next = first;
         for (int page = 0; page < 100; page++)
         {
+            ct.ThrowIfCancellationRequested();
             if (next.Scheme != "https" || !next.IsDefaultPort || next.Host != first.Host ||
                 !next.AbsolutePath.Equals(first.AbsolutePath, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Unexpected Azure continuation.");
@@ -56,9 +63,59 @@ internal sealed class AzureBilling(HttpClient client, string token)
         var list = new List<AzureSubscription>();
         await foreach (var page in Pages("/subscriptions?api-version=2022-12-01", null, ct))
             foreach (var item in page.GetProperty("value").EnumerateArray())
-                if (Value(item, "state") == "Enabled" && Guid.TryParse(Value(item, "subscriptionId"), out var id))
-                    list.Add(new(id, Value(item, "displayName") ?? id.ToString()));
+                if (Value(item, "state") is "Enabled" or "Warned" or "PastDue" or "Disabled" &&
+                    Guid.TryParse(Value(item, "subscriptionId"), out var id) && id != Guid.Empty)
+                    list.Add(new(id, Value(item, "displayName") ?? id.ToString(), Value(item, "state")!));
         return list.DistinctBy(s => s.Id).OrderBy(s => s.Name).ToArray();
+    }
+
+    // Personal Microsoft accounts can sign in to a directory that owns no
+    // Azure resources. Each Azure directory requires its own ARM access token.
+    public async Task<AzureDiscovery> Discover(Guid home,
+        Func<Guid, CancellationToken, Task<AzureBilling?>> openDirectory, CancellationToken ct)
+    {
+        var tenants = new Dictionary<Guid, AzureDirectory> { [home] = new(home, "Sign-in directory") };
+        bool partial = false;
+        try
+        {
+            await foreach (var page in Pages("/tenants?api-version=2022-12-01", null, ct))
+            foreach (var item in page.GetProperty("value").EnumerateArray())
+            {
+                if (!Guid.TryParse(Value(item, "tenantId"), out var id) || id == Guid.Empty) continue;
+                tenants[id] = new(id, Value(item, "displayName") ?? Value(item, "defaultDomain") ?? id.ToString());
+            }
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException)
+        {
+            partial = true;
+        }
+
+        using var limit = new SemaphoreSlim(3);
+        async Task<(AzureSubscription[] Found, AzureDirectory? Login, bool Failed)> Search(AzureDirectory tenant)
+        {
+            await limit.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var api = tenant.Id == home ? this : await openDirectory(tenant.Id, ct).ConfigureAwait(false);
+                if (api == null) return ([], tenant, false);
+                var subs = await api.Subscriptions(ct).ConfigureAwait(false);
+                return (subs.Select(s => s with { Directory = tenant }).ToArray(), null, false);
+            }
+            catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return ([], tenant, false);
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException)
+            {
+                return ([], null, true);
+            }
+            finally { limit.Release(); }
+        }
+        var results = await Task.WhenAll(tenants.Values.Select(Search)).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        return new(results.SelectMany(r => r.Found).DistinctBy(s => s.Id).OrderBy(s => s.State != "Enabled")
+                .ThenBy(s => s.Name).ToArray(),
+            results.Select(r => r.Login).OfType<AzureDirectory>().ToArray(), partial || results.Any(r => r.Failed));
     }
 
     public async Task<AzureStatement> Read(Guid subscription, DateOnly today, CancellationToken ct)

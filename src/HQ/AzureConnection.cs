@@ -12,13 +12,16 @@ internal sealed partial class MainWindow
     static readonly TokenRequestContext AzureScope = new(["https://management.azure.com/.default"]);
     readonly SemaphoreSlim _azureSignal = new(0, 1);
     AzureSubscription[] _subscriptions = [];
+    AzureDirectory[] _lockedDirectories = [];
+    bool _directoryListPartial, _searchedAzure;
+    string? _azureUser;
     AzureStatement? _statement;
     CancellationTokenSource? _azureRequest;
     string? _azureError;
     bool _connectingAzure;
     DateTimeOffset? _updatedAzure;
 
-    static InteractiveBrowserCredential AzureCredential(AuthenticationRecord? record)
+    static InteractiveBrowserCredential AzureCredential(AuthenticationRecord? record, Guid tenant = default)
     {
         var options = new InteractiveBrowserCredentialOptions
         {
@@ -26,7 +29,8 @@ internal sealed partial class MainWindow
             TokenCachePersistenceOptions = new() { Name = "HQ.Azure" },
             AuthenticationRecord = record
         };
-        if (record != null) options.TenantId = record.TenantId;
+        if (tenant != Guid.Empty) options.TenantId = tenant.ToString("D");
+        else if (record != null) options.TenantId = record.TenantId;
         return new(options);
     }
 
@@ -36,6 +40,24 @@ internal sealed partial class MainWindow
         return new(AzureHttp, access.Token);
     }
 
+    static Task<AzureDiscovery> DiscoverAzure(AzureBilling home, AuthenticationRecord record, CancellationToken ct)
+    {
+        Guid.TryParse(record.TenantId, out var id);
+        return home.Discover(id, async (directory, token) =>
+        {
+            try { return await Billing(AzureCredential(record, directory), token); }
+            catch (AuthenticationFailedException) { return null; }
+        }, ct);
+    }
+
+    void SetDirectories(AzureDiscovery? result)
+    {
+        _searchedAzure = result != null;
+        _subscriptions = result?.Subscriptions ?? [];
+        _lockedDirectories = result?.NeedsSignIn ?? [];
+        _directoryListPartial = result?.Partial ?? false;
+    }
+
     void ShowAzure()
     {
         AzureTile();
@@ -43,7 +65,7 @@ internal sealed partial class MainWindow
     }
 
     // Only this explicit Settings action may open the Microsoft sign-in page.
-    async Task ConnectAzure()
+    async Task ConnectAzure(Guid tenant = default)
     {
         if (_connectingAzure || App.Testing) return;
         _azureRequest?.Cancel();
@@ -55,17 +77,17 @@ internal sealed partial class MainWindow
         ShowAzure();
         try
         {
-            var credential = AzureCredential(null);
+            var credential = AzureCredential(null, tenant);
             var record = await credential.AuthenticateAsync(AzureScope, action.Token);
             var api = await Billing(credential, action.Token);
-            var accounts = await api.Subscriptions(action.Token);
+            var result = await DiscoverAzure(api, record, action.Token);
             action.Token.ThrowIfCancellationRequested();
-            if (accounts.Length == 0) { _azureError = "No active subscriptions found for this account."; return; }
             using var stream = new MemoryStream();
             record.Serialize(stream, action.Token);
             _prefs.AzureAccount = Preferences.Protect(Encoding.UTF8.GetString(stream.ToArray()));
-            _subscriptions = accounts;
-            ChooseAzure(accounts.Length == 1 ? accounts[0].Id : Guid.Empty);
+            _azureUser = record.Username;
+            SetDirectories(result);
+            ChooseAzure(_subscriptions.Length == 1 ? _subscriptions[0] : null);
         }
         catch (OperationCanceledException) { _azureError = "Sign-in canceled. Try again when you’re ready."; }
         catch (Exception) { _azureError = "Couldn’t connect to Azure. Check your account and try again."; }
@@ -77,12 +99,13 @@ internal sealed partial class MainWindow
         }
     }
 
-    void ChooseAzure(Guid subscription)
+    void ChooseAzure(AzureSubscription? subscription)
     {
         if (!_connectingAzure) _azureRequest?.Cancel();
-        _prefs.AzureSubscription = subscription;
+        _prefs.AzureSubscription = subscription?.Id ?? Guid.Empty;
+        _prefs.AzureTenant = subscription?.Directory?.Id ?? Guid.Empty;
         _statement = null; _updatedAzure = null; _azureError = null;
-        bool enable = subscription != Guid.Empty;
+        bool enable = subscription != null;
         bool changed = enable && !_prefs.Tiles[Layout.Azure].Enabled;
         if (enable) _prefs.Tiles[Layout.Azure].Enabled = true;
         Save();
@@ -96,7 +119,7 @@ internal sealed partial class MainWindow
         if (enabled) Wake(_azureSignal);
         else
         {
-            if (!_connectingAzure) _azureRequest?.Cancel();
+            _azureRequest?.Cancel();
             _statement = null; _updatedAzure = null; _azureError = null;
         }
     }
@@ -119,15 +142,24 @@ internal sealed partial class MainWindow
             string saved = Preferences.Reveal(_prefs.AzureAccount);
             if (saved.Length == 0) { _azureError = "Sign in to Azure again."; return; }
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(saved));
-            var credential = AzureCredential(AuthenticationRecord.Deserialize(stream, read.Token));
-            var api = await Billing(credential, read.Token);
-            if (_subscriptions.Length == 0)
+            var record = AuthenticationRecord.Deserialize(stream, read.Token);
+            _azureUser = record.Username;
+            if (!_searchedAzure)
             {
-                var options = await api.Subscriptions(read.Token);
+                var home = await Billing(AzureCredential(record), read.Token);
+                var result = await DiscoverAzure(home, record, read.Token);
                 read.Token.ThrowIfCancellationRequested();
-                _subscriptions = options;
+                SetDirectories(result);
+                _azureError = null;
+                if (subscription == Guid.Empty && _subscriptions.Length == 1)
+                {
+                    ChooseAzure(_subscriptions[0]);
+                    return;
+                }
             }
             if (subscription == Guid.Empty) return;
+            var directory = _subscriptions.FirstOrDefault(s => s.Id == subscription)?.Directory?.Id ?? _prefs.AzureTenant;
+            var api = await Billing(AzureCredential(record, directory), read.Token);
             var data = await api.Read(subscription, DateOnly.FromDateTime(DateTime.UtcNow), read.Token);
             read.Token.ThrowIfCancellationRequested();
             _statement = data;
@@ -170,14 +202,16 @@ internal sealed partial class MainWindow
         {
             Hint("Sign in to see this month’s costs and last month’s bill. You can choose which subscription to show.");
             Row().At(Btn("Sign in with Microsoft", () => _ = ConnectAzure(), size: 21, bg: Ink, color: Bg), 0, 0, 282, 56);
+            if (_azureError != null) DirectorySignIn();
             return;
         }
+        if (!string.IsNullOrWhiteSpace(_azureUser)) Hint(_azureUser);
         if (_updatedAzure is { } updated)
             Hint($"Updated {updated:g}   ·   Refreshes every 30 minutes");
         var line = Row();
         var refresh = line.At(Btn("Refresh", () =>
         {
-            _subscriptions = [];
+            SetDirectories(null);
             _azureError = null;
             Wake(_azureSignal);
             ShowAzure();
@@ -186,8 +220,8 @@ internal sealed partial class MainWindow
         line.At(Btn("Switch account", () => _ = ConnectAzure(), size: 20), 172, 0, 220, 56);
         line.At(Btn("Disconnect", () =>
         {
-            _prefs.AzureAccount = ""; _subscriptions = [];
-            ChooseAzure(Guid.Empty);
+            _prefs.AzureAccount = ""; _azureUser = null; SetDirectories(null);
+            ChooseAzure(null);
         }, size: 20), 404, 0, 184, 56);
         Hint("Subscription", true);
         if (!_prefs.Tiles[Layout.Azure].Enabled && _subscriptions.Length == 0)
@@ -196,15 +230,38 @@ internal sealed partial class MainWindow
                 _prefs.Tiles[Layout.Azure].Enabled = true;
                 Relayout(); Save(); Wake(_azureSignal); ShowAzure();
             }, size: 20), 0, 0, 228, 56);
-        else if (_subscriptions.Length == 0 && _azureError == null) Hint("Loading subscriptions…");
+        else if (_subscriptions.Length == 0 && _azureError == null)
+            Hint(!_searchedAzure ? "Checking your Azure directories…" :
+                _lockedDirectories.Length > 0 ? "Sign in to the directory that holds your subscription." :
+                "No subscriptions found. For Visual Studio credits, use the Microsoft account that activated the benefit.");
+        if (_directoryListPartial) Hint("Some directories didn’t respond. Tap Refresh to try again.");
         foreach (var sub in _subscriptions)
         {
             bool selected = _prefs.AzureSubscription == sub.Id;
-            var button = Row().At(Btn(sub.Name, () => ChooseAzure(sub.Id), selected ? "\uE73E" : null, 21,
+            var button = Row().At(Btn(sub.Label, () => ChooseAzure(sub), selected ? "\uE73E" : null, 21,
                 selected ? Ink : Pad, selected ? Bg : Ink), 0, 0, 702, 58);
             AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
-            ToolTipService.SetToolTip(button, $"{sub.Name} · {sub.Id}");
+            ToolTipService.SetToolTip(button, $"{sub.Directory?.Name} · {sub.Id}");
         }
-        Hint("Daily costs are estimates. If Azure hasn’t shared an invoice, the card shows last month’s cost instead.");
+        foreach (var directory in _lockedDirectories)
+        {
+            var option = Btn($"Sign in to {directory.Name}", () => _ = ConnectAzure(directory.Id), size: 20);
+            Row().At(option, 0, 0, 702, 56);
+        }
+        if (_subscriptions.Length > 0)
+            Hint("Daily costs are estimates before credits. If there’s no invoice, HQ shows last month’s cost.");
+        if (_searchedAzure || _azureError != null) DirectorySignIn();
+    }
+
+    void DirectorySignIn()
+    {
+        var box = Row();
+        var entry = box.At(Field("Directory (tenant) ID", ""), 0, 0, 473, 56);
+        var hint = Hint("Missing a subscription? Copy its Directory ID from the Azure portal and sign in directly.");
+        box.At(Btn("Use directory", () =>
+        {
+            if (Guid.TryParse(entry.Text.Trim(), out var id) && id != Guid.Empty) _ = ConnectAzure(id);
+            else hint.Text = "Enter the Directory ID shown in Azure under Microsoft Entra ID.";
+        }, size: 20), 486, 0, 216, 56);
     }
 }

@@ -8,7 +8,7 @@ HQ is a Windows companion dashboard for a 1920 × 720 touchscreen. Control the r
 2. Extract the **entire ZIP** to a short path such as `C:\HQ`. Keep `HQ.exe`, its libraries and the `backend` folder together.
 3. Run **HQ.exe**. HQ looks for the 1920 × 720 screen. Choose another screen under **Settings > Display**. F11 switches between full screen and a window. Escape closes the current panel.
 4. In **Settings > Tiles**, turn on the cards you need. When captions are off, tap the pencil beside Settings. Drag a card onto another to swap them, or tap the two cards in turn. With a keyboard, use Tab and Enter to select each card.
-5. Drag a side handle to change width or a vertical handle to change height. A taller card takes space only from the cards directly above or below it. Tap **Save** in place of the pencil to keep the order and sizes. Press Escape or tap the empty space outside a card to cancel the edit.
+5. With six to eight cards, use **Rows** to choose the split. For example, **3 + 5** places three cards on top and five below. HQ remembers your choice for each card count. Drag the side handles to change width or the vertical handles to change height. Tap **Save** to keep the split, order and sizes. Press Escape or tap the empty space outside a card to cancel.
 6. In **Settings > Tiles**, resized cards show **Manual** and their dimensions. Choose S, M or L to clear that card's manual size. **Undo** restores it until you close Settings. Your order survives size changes, listening and hiding cards.
 
 The portable build targets Windows 10 version 2004 or newer and Windows 11. It includes .NET, the Windows App SDK and the local caption runtime.
@@ -95,6 +95,10 @@ The calendar and contribution total cover the current week and the previous 11 w
 ### Azure
 
 Tap **Connect Azure** or open **Settings > Azure** and choose **Sign in with Microsoft**. Pick the subscription to display if you have more than one. HQ remembers your selection and only opens Microsoft sign-in when you ask.
+
+HQ checks the directories linked to the account. For Visual Studio credits, sign in with the account you used to activate the benefit. If a directory needs additional verification, tap its sign-in button. To open a specific directory, enter its **Directory (tenant) ID** from Microsoft Entra ID and tap **Use directory**.
+
+For [Visual Studio offers](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data), Cost Management shows usage before credits. The amount due can be lower.
 
 The large amount shows this month’s estimated cost in the subscription’s billing currency. Each blue bar represents one day. Hover over a bar for the amount. Days without a reading stay blank. Azure uses UTC calendar months and HQ checks for updates every 30 minutes.
 
