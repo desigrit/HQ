@@ -123,7 +123,7 @@ internal sealed partial class MainWindow
     }
     void TileSettings()
     {
-        var normal = Layout.Arrange(_prefs.Tiles, topRow: SavedTop);
+        var normal = Layout.Arrange(_prefs.Tiles, pins: _prefs.Pins.Count);
         foreach (int id in Layout.Order(_prefs.Tiles))
         {
             int i = id;
@@ -211,7 +211,7 @@ internal sealed partial class MainWindow
                 if (_closed) return;
                 if (_prefs.Certificate != result.Certificate) _prefs.Pins.Clear();
                 _prefs.Bridge = address; _prefs.HueKey = Preferences.Protect(result.Key); _prefs.Certificate = result.Certificate;
-                _hueOffline = false; ConnectHue(); Save(); LightsTile(); if (_page == 1 && _settings != null) Settings(1);
+                _hueOffline = false; ConnectHue(); Save(); Relayout(); if (_page == 1 && _settings != null) Settings(1);
                 Notice("Bridge paired. Choose the favorites to show.");
             }
             catch (Exception e)
@@ -238,7 +238,7 @@ internal sealed partial class MainWindow
                 button = row.At(Btn(pinned ? "Pinned" : "Pin", () =>
                 {
                     if (pinned) _prefs.Pins.Remove(lamp.Key); else _prefs.Pins.Add(lamp.Key);
-                    pinned = !pinned; Save(); _palette = null; LightsTile();
+                    pinned = !pinned; Save(); _palette = null; _lampPage = 0; Relayout();
                     pins.Text = $"Favorites   ·   {_prefs.Pins.Count} pinned"; Paint();
                 }, pinned ? "\uE73E" : "\uE718", 20, pinned ? Ink : Pad, pinned ? Bg : Ink), 530, 1, 171, 54);
             }

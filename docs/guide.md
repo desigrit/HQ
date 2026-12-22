@@ -7,8 +7,8 @@ HQ is a Windows companion dashboard for a 1920 × 720 touchscreen. Control the r
 1. Download the [latest Windows x64 release](https://github.com/desigrit/HQ/releases/latest).
 2. Extract the **entire ZIP** to a short path such as `C:\HQ`. Keep `HQ.exe`, its libraries and the `backend` folder together.
 3. Run **HQ.exe**. HQ looks for the 1920 × 720 screen. Choose another screen under **Settings > Display**. F11 switches between full screen and a window. Escape closes the current panel.
-4. In **Settings > Tiles**, turn on the cards you need. When captions are off, tap the pencil beside Settings. Drag a card onto another to swap them, or tap the two cards in turn. With a keyboard, use Tab and Enter to select each card.
-5. With six to eight cards, use **Rows** to choose the split. For example, **3 + 5** places three cards on top and five below. HQ remembers your choice for each card count. Drag the side handles to change width or the vertical handles to change height. Tap **Save** to keep the split, order and sizes. Press Escape or tap the empty space outside a card to cancel.
+4. In **Settings > Tiles**, turn on the cards you need. When captions are off, tap the pencil beside Settings. Drag a card between its neighbors or into another row. Cards move aside to show where it will land. You can also use the arrow keys on a focused card, or tap two cards to swap them.
+5. Drag the side handles to change width or the vertical handles to change height. Tap **Save** to keep your changes. Press Escape or tap the empty space outside a card to cancel. The dashboard adjusts as cards appear and disappear. Home uses spare room for pinned favorites when it can fit another column.
 6. In **Settings > Tiles**, resized cards show **Manual** and their dimensions. Choose S, M or L to clear that card's manual size. **Undo** restores it until you close Settings. Your order survives size changes, listening and hiding cards.
 
 The portable build targets Windows 10 version 2004 or newer and Windows 11. It includes .NET, the Windows App SDK and the local caption runtime.
