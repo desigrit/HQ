@@ -7,6 +7,73 @@ namespace HQ;
 internal sealed partial class MainWindow
 {
     static bool VerifyThemeRestart => App.Testing && Environment.GetCommandLineArgs().Contains("--theme-restart");
+    static bool VerifyBackgroundSpeech => App.Testing && Environment.GetCommandLineArgs().Contains("--background-speech");
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern nint GetForegroundWindow();
+
+    async Task BackgroundSpeech(Func<Canvas, string, Task> press, Func<string, int, Task<byte[]>> capture)
+    {
+        var other = (nint)long.Parse(Environment.GetEnvironmentVariable("HQ_TEST_FOREGROUND")!);
+        if (other == 0 || other == WinRT.Interop.WindowNative.GetWindowHandle(this))
+            throw new Exception("Expected a separate foreground window");
+        _prefs.Model = "small";
+        _prefs.ApprovedModels.Add("small");
+        _prefs.Source = 1;
+        File.WriteAllText("ready.txt", "Ready for foreground window");
+        for (int i = 0; i < 100 && GetForegroundWindow() != other; i++) await Task.Delay(100);
+        void CheckFocus()
+        {
+            if (GetForegroundWindow() != other || !AppWindow.IsVisible)
+                throw new Exception("HQ must be visible with the other window in front");
+        }
+        CheckFocus();
+        await press(_panels[0], "Listen");
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var words = new HashSet<string>();
+        double maxOffset = 0;
+        bool first = false, overflow = false;
+        int samples = 0;
+        string last = "";
+        while (timer.Elapsed.TotalSeconds < 205)
+        {
+            await Task.Delay(150);
+            CheckFocus();
+            samples++;
+            if (!Listening || _scroll == null || _speechText == null) throw new Exception("Speech process stopped");
+            string text = _speechText.Text;
+            if (last != text)
+            {
+                last = text;
+                File.AppendAllText("transcript.txt", $"{timer.Elapsed.TotalSeconds:F1}s  {text}{Environment.NewLine}");
+            }
+            if (_speech.Buffer.Status != "Listening" || _speech.Buffer.Lines.Length == 0) continue;
+            if (text != _speech.Buffer.Lines[^1]) throw new Exception("The live text fell behind recognition");
+            words.Add(text);
+            if (!first && text.Contains("weather", StringComparison.OrdinalIgnoreCase))
+            {
+                first = true;
+                await capture("first-phrase", 0);
+            }
+            double top = _scroll.VerticalOffset;
+            maxOffset = Math.Max(top, maxOffset);
+            bool atEnd = _scroll.ScrollableHeight > 20 && Math.Abs(top - _scroll.ScrollableHeight) < 2;
+            if (atEnd && !overflow) { overflow = true; await capture("first-scroll", 0); }
+            if (!atEnd || !first || words.Count < 4 || !text.Contains("umbrella", StringComparison.OrdinalIgnoreCase)) continue;
+            await capture("last-phrase", 250);
+            CheckFocus();
+            if (Math.Abs(_scroll.VerticalOffset - _scroll.ScrollableHeight) >= 2) continue;
+            var final = _speechText;
+            var history = _prior!;
+            await press(_panels[0], "Stop");
+            if (Listening || _speech.Buffer.Lines.Length != 0 || final.Text != "" || history.Text != "")
+                throw new Exception("Stop did not clear background captions");
+            File.WriteAllText("background.ok", $"Whisper Small heard weather through umbrella. {words.Count} text changes, " +
+                $"{samples} foreground checks, max scroll {maxOffset:F1} px, newest words visible and stop cleared text.");
+            return;
+        }
+        throw new Exception($"Background recognition timed out. Status {_speech.Buffer.Status}, {words.Count} updates, scroll {maxOffset}.");
+    }
 
     // Only entered by the isolated Windows CI job with --smoke. No devices or accounts.
     async Task SmokeTest()
@@ -57,6 +124,12 @@ internal sealed partial class MainWindow
                 encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)bmp.PixelWidth, (uint)bmp.PixelHeight, 96, 96, bytes);
                 await encoder.FlushAsync();
                 return bytes;
+            }
+            if (VerifyBackgroundSpeech)
+            {
+                await BackgroundSpeech(Press, Capture);
+                Close();
+                return;
             }
             if (VerifyThemeRestart)
             {

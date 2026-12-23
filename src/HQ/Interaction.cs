@@ -369,6 +369,8 @@ internal sealed partial class MainWindow
             lines.Children.Add(_prior); lines.Children.Add(_speechText);
             var reading = new Grid { MinHeight = h - 172, Children = { lines } };
             _scroll = c.At(Scroll(reading), 41, 127, w - 82, h - 172);
+            var viewer = _scroll;
+            reading.SizeChanged += (_, _) => FollowTranscript(viewer);
             UpdateWords();
         }
         else
@@ -408,7 +410,7 @@ internal sealed partial class MainWindow
         {
             _modelRequest = true; CaptionsTile(); return;
         }
-        if (App.Testing)
+        if (App.Testing && !VerifyBackgroundSpeech)
         {
             var s = _speech.Buffer; int id = s.Start(); s.Apply(id, "status", 0, "Listening");
             s.Apply(id, "final", 1, "The train gets in at six fifteen.");
@@ -461,8 +463,14 @@ internal sealed partial class MainWindow
         if (_speechText.Text == current && _prior!.Text == prior) return;
         _speechText.Text = current;
         _prior!.Text = prior;
-        var scroll = _scroll;
-        if (_queuedScroll == scroll) return;
+        FollowTranscript(_scroll);
+    }
+
+    // Layout can finish after text changes, especially when the window is
+    // inactive. Coalesce updates and follow the final, wrapped height.
+    void FollowTranscript(ScrollViewer scroll)
+    {
+        if (_scroll != scroll || _queuedScroll == scroll || !Listening) return;
         _queuedScroll = scroll;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
