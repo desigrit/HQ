@@ -158,8 +158,13 @@ internal sealed partial class MainWindow
             {
                 double icon = Math.Min(32, (step - 2) * 1.2);
                 forecast.At(Sky(o.Code, icon), left + (unit - icon) / 2, mid - step + 1, icon, icon * 5 / 6);
-                var value = Text(degree, small ? 16 : 18, Ink, true, TextAlignment.Center);
-                forecast.At(new Viewbox { Child = value, StretchDirection = StretchDirection.DownOnly }, left + 2, mid, unit - 4, step);
+                // A down-only Viewbox arranges short values at its origin. Give
+                // the text a full column and center it on the icon's axis.
+                var value = forecast.Label(degree, left + 2, mid, unit - 4, step,
+                    small ? 16 : 18, Ink, true, TextAlignment.Center);
+                value.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                if (value.DesiredSize.Width > unit - 6)
+                    value.FontSize *= (unit - 6) / value.DesiredSize.Width;
             }
             if (o.Rain >= 0)
             {

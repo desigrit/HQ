@@ -8,6 +8,10 @@ on:
         description: Run transcription and five-minute speech model lifetime tests
         type: boolean
         default: false
+      background:
+        description: Test background caption capture and scrolling with spoken audio
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -80,6 +84,16 @@ jobs:
         env:
           HF_HUB_DISABLE_TELEMETRY: "1"
           HF_HUB_DISABLE_XET: "1"
+      - name: Verify live transcription and scrolling with another process in front
+        if: "!cancelled() && github.event_name == 'workflow_dispatch' && (inputs.transcription || inputs.background) && hashFiles('artifacts/win-x64/HQ.exe') != ''"
+        shell: powershell
+        run: ./build/background.ps1
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && (inputs.transcription || inputs.background)
+        with:
+          name: background-captions
+          path: caption-check/
+          retention-days: 4
       - name: Package x64
         if: github.ref == 'refs/heads/main'
         run: ./build/package.ps1

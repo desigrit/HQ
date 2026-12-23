@@ -60,8 +60,6 @@ internal sealed partial class MainWindow
         fade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb((byte)(.8 * alpha), hue.R, hue.G, hue.B), Offset = 0 });
         fade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(alpha, hue.R, hue.G, hue.B), Offset = 1 });
         var fill = row.At(new Border { Background = fade }, 0, 0, 0, h);
-        var grip = row.At(Round(Ink, 2), 0, h - 7, 18, 3);
-        grip.Opacity = .48;
         row.Label(light.Name, 18, cy - (compact ? 24 : 29), railX - 26, compact ? 26 : 32, compact ? 19 : 23, Ink, true);
         double dy = cy + (compact ? 12 : 16), font = compact ? 15 : 16;
         row.At(Icon("\uE706", 16, Ink), 17, dy - 10, 18, 20);
@@ -79,8 +77,6 @@ internal sealed partial class MainWindow
             pct.Text = !on ? "Off" : light.Level.HasValue ? $"{level}%" : "On";
             scene.Show(on && hasPalette);
             fill.Width = on ? w * level / 100d : 0;
-            grip.Show(on && light.Level.HasValue);
-            Canvas.SetLeft(grip, Math.Clamp(fill.Width - 9, 14, w - 32));
             rail.Background = Brush(on ? Accent : Dark ? "646770" : "C4C8CF");
             dot.Fill = Brush(on ? "292B30" : Dark ? "E2E4EC" : "FFFFFF");
             Canvas.SetLeft(dot, railX + (on ? 28 : 4));

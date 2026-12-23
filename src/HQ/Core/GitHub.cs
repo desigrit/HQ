@@ -29,7 +29,7 @@ internal record Build(string Repo, long Id, string Workflow, string Branch, stri
 }
 internal record BuildMonitor(Account User, Build[] Runs, bool Partial);
 
-internal sealed class GitHub
+internal sealed partial class GitHub
 {
     internal const int CalendarWeeks = 12;
     // Include the current (possibly partial) week as the rightmost column.

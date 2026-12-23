@@ -7,6 +7,73 @@ namespace HQ;
 internal sealed partial class MainWindow
 {
     static bool VerifyThemeRestart => App.Testing && Environment.GetCommandLineArgs().Contains("--theme-restart");
+    static bool VerifyBackgroundSpeech => App.Testing && Environment.GetCommandLineArgs().Contains("--background-speech");
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern nint GetForegroundWindow();
+
+    async Task BackgroundSpeech(Func<Canvas, string, Task> press, Func<string, int, Task<byte[]>> capture)
+    {
+        var other = (nint)long.Parse(Environment.GetEnvironmentVariable("HQ_TEST_FOREGROUND")!);
+        if (other == 0 || other == WinRT.Interop.WindowNative.GetWindowHandle(this))
+            throw new Exception("Expected a separate foreground window");
+        _prefs.Model = "small";
+        _prefs.ApprovedModels.Add("small");
+        _prefs.Source = 1;
+        File.WriteAllText("ready.txt", "Ready for foreground window");
+        for (int i = 0; i < 100 && GetForegroundWindow() != other; i++) await Task.Delay(100);
+        void CheckFocus()
+        {
+            if (GetForegroundWindow() != other || !AppWindow.IsVisible)
+                throw new Exception("HQ must be visible with the other window in front");
+        }
+        CheckFocus();
+        await press(_panels[0], "Listen");
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var words = new HashSet<string>();
+        double maxOffset = 0;
+        bool first = false, overflow = false;
+        int samples = 0;
+        string last = "";
+        while (timer.Elapsed.TotalSeconds < 205)
+        {
+            await Task.Delay(150);
+            CheckFocus();
+            samples++;
+            if (!Listening || _scroll == null || _speechText == null) throw new Exception("Speech process stopped");
+            string text = _speechText.Text;
+            if (last != text)
+            {
+                last = text;
+                File.AppendAllText("transcript.txt", $"{timer.Elapsed.TotalSeconds:F1}s  {text}{Environment.NewLine}");
+            }
+            if (_speech.Buffer.Status != "Listening" || _speech.Buffer.Lines.Length == 0) continue;
+            if (text != _speech.Buffer.Lines[^1]) throw new Exception("The live text fell behind recognition");
+            words.Add(text);
+            if (!first && text.Contains("weather", StringComparison.OrdinalIgnoreCase))
+            {
+                first = true;
+                await capture("first-phrase", 0);
+            }
+            double top = _scroll.VerticalOffset;
+            maxOffset = Math.Max(top, maxOffset);
+            bool atEnd = _scroll.ScrollableHeight > 20 && Math.Abs(top - _scroll.ScrollableHeight) < 2;
+            if (atEnd && !overflow) { overflow = true; await capture("first-scroll", 0); }
+            if (!atEnd || !first || words.Count < 4 || !text.Contains("umbrella", StringComparison.OrdinalIgnoreCase)) continue;
+            await capture("last-phrase", 250);
+            CheckFocus();
+            if (Math.Abs(_scroll.VerticalOffset - _scroll.ScrollableHeight) >= 2) continue;
+            var final = _speechText;
+            var history = _prior!;
+            await press(_panels[0], "Stop");
+            if (Listening || _speech.Buffer.Lines.Length != 0 || final.Text != "" || history.Text != "")
+                throw new Exception("Stop did not clear background captions");
+            File.WriteAllText("background.ok", $"Whisper Small heard weather through umbrella. {words.Count} text changes, " +
+                $"{samples} foreground checks, max scroll {maxOffset:F1} px, newest words visible and stop cleared text.");
+            return;
+        }
+        throw new Exception($"Background recognition timed out. Status {_speech.Buffer.Status}, {words.Count} updates, scroll {maxOffset}.");
+    }
 
     // Only entered by the isolated Windows CI job with --smoke. No devices or accounts.
     async Task SmokeTest()
@@ -58,6 +125,12 @@ internal sealed partial class MainWindow
                 await encoder.FlushAsync();
                 return bytes;
             }
+            if (VerifyBackgroundSpeech)
+            {
+                await BackgroundSpeech(Press, Capture);
+                Close();
+                return;
+            }
             if (VerifyThemeRestart)
             {
                 if (!Dark || _prefs.Theme != ThemeMode.Dark || _root.RequestedTheme != ElementTheme.Dark)
@@ -88,6 +161,9 @@ internal sealed partial class MainWindow
                 new Contribution(today.AddDays(i - 364), rng.Next(4) == 0 ? 0 : rng.Next(1, 22))).ToArray()),
                 [new("desigrit/HQ",1,"Windows","main","in_progress",DateTimeOffset.Now),
                  new("desigrit/Sunno",2,"Release","main","success",DateTimeOffset.Now)], false);
+            var utc = DateOnly.FromDateTime(DateTime.UtcNow);
+            _allowance = new("desigrit", utc.AddDays(1 - utc.Day), 12, 5.4m);
+            Canvas Meter() => _panels[Layout.GitHub].Children.OfType<Canvas>().Single(e => e.Tag as string == "Compute");
             void CheckCalendar()
             {
                 var children = _panels[Layout.GitHub].Children;
@@ -101,6 +177,11 @@ internal sealed partial class MainWindow
                     .Where(t => !t.IsTextTrimmed).Select(t => t.Text).ToArray();
                 if (!labels.Contains("Last 12 weeks") || !labels.Contains($"{total:N0}"))
                     throw new Exception("GitHub summary must match the visible dates");
+                var meter = Meter();
+                if (meter.Children.Count != 3 || meter.Children[2] is not Ellipse ring ||
+                    Math.Abs(Canvas.GetLeft(ring) + ring.Width / 2 - .55 * meter.Width) > .01 ||
+                    Canvas.GetLeft(meter) < 138 || Canvas.GetLeft(meter) + meter.Width > _boxes[6].Width-90)
+                    throw new Exception("GitHub allowance ring misaligned");
             }
             await Press(_panels[0], "Listen");
             if (!_modelRequest || Listening) throw new Exception("First Listen needs approval");
@@ -156,19 +237,38 @@ internal sealed partial class MainWindow
             var daily = new decimal?[] { 4.99m, 5.42m, 8.12m, 5.80m, 4.55m, 6.04m, 3.73m, 4.36m, 6.30m, 5.04m,
                 8.07m, 10.18m, 5.73m, 6.18m, 4.02m, 3.93m, 5.47m, 8.10m, 7.47m, 5.64m, 4.82m };
             Array.Resize(ref daily, 31);
-            var statement = new AzureStatement(new(2026, 12, 1), new(daily.Sum()!.Value, "USD"), daily, new(185.36m, "USD"), true);
+            var studio = daily.Select((d,i) => decimal.Round((d ?? 0) * (.28m + .04m * (i % 5)), 2)).ToArray();
+            var hosting = daily.Select((d,i) => decimal.Round((d ?? 0) * (.16m + .07m * (i % 3)), 2)).ToArray();
+            var shared = daily.Select((d,i) => (d ?? 0) - studio[i] - hosting[i]).ToArray();
+            var statement = new AzureStatement(new(2026, 12, 1), new(daily.Sum()!.Value, "USD"), daily, new(185.36m, "USD"), true)
+            {
+                Projects = [new("Studio", studio), new("Hosting", hosting), new("Shared", shared)]
+            };
             void CheckAzure(string footer)
             {
                 var panel = _panels[Layout.Azure];
                 var labels = panel.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>()).ToArray();
                 if (!labels.Any(label => label.Text == footer) || labels.Any(label => label.IsTextTrimmed) ||
-                    panel.Children.OfType<Border>().Count() != 32)
+                    panel.Children.OfType<Border>().Count() != 32 ||
+                    panel.Children.OfType<Border>().Count(b => b.Background is LinearGradientBrush brush &&
+                        brush.GradientStops.Count == 6 && brush.GradientStops[0].Offset == 0 && brush.GradientStops[5].Offset == 1) != 21)
                     throw new Exception("Azure amounts or daily chart do not fit");
                 CheckHeaders();
             }
             Tiles[Layout.Azure].Enabled = true; _statement = statement;
             Relayout(false); await Capture("azure-light");
             CheckAzure("November bill");
+            var projectChart = _panels[Layout.Azure].Children.OfType<Button>().Single(b => AutomationProperties.GetName(b)=="Daily project costs");
+            await InvokeButton(projectChart);
+            var breakdown = (Flyout)projectChart.Flyout;
+            var dailyRows = (StackPanel)((ScrollViewer)((StackPanel)breakdown.Content).Children[1]).Content;
+            if (!breakdown.IsOpen || dailyRows.Children.Count != 4) throw new Exception("Missing project breakdown");
+            var navigation = (Grid)((StackPanel)breakdown.Content).Children[0];
+            await InvokeButton((Button)navigation.Children[0]);
+            if (((TextBlock)((Grid)dailyRows.Children[0]).Children[0]).Text is not ("December 20" or "Dec 20"))
+                throw new Exception("Previous Azure day");
+            breakdown.Hide();
+            await Task.Delay(250);
             Tiles[Layout.Azure].Enabled = false;
             Relayout(false); await Capture("dashboard");
             CheckHeaders();
@@ -203,6 +303,7 @@ internal sealed partial class MainWindow
             if (lightRows.Length != 2 || lightRows.Any(b => b.Width != _boxes[1].Width - 36))
                 throw new Exception("Home buttons should fill the narrow card");
             var first = (Canvas)lightRows[0].Child;
+            if (first.Children.OfType<Border>().Any(b => b.Height == 3)) throw new Exception("Brightness grip was retained");
             await Press(first, "Toggle Office");
             if (_home.Lights[0].On) throw new Exception("Lamp stayed on");
             await Press(first, "Toggle Office");
@@ -443,7 +544,7 @@ internal sealed partial class MainWindow
             SetDirectories(new([new(Guid.NewGuid(), "Studio"), new(Guid.NewGuid(), "Visual Studio Enterprise", Directory: directory)],
                 [], false));
             _prefs.AzureSubscription = _subscriptions[0].Id;
-            await InvokeButton(_panels[Layout.Azure].Children.OfType<Button>().Single());
+            await InvokeButton(_panels[Layout.Azure].Children.OfType<Button>().Single(b => AutomationProperties.GetName(b).EndsWith("Azure settings")));
             if (_page != AzurePage || _settings == null) throw new Exception("Open Azure from the bill");
             await Capture("azure-settings");
             await Press(_options!.Children.OfType<Canvas>().ElementAt(2), "Visual Studio Enterprise");
@@ -465,6 +566,17 @@ internal sealed partial class MainWindow
             Layout.Resize(Tiles, 6, true, Layout.MinHeight);
             Relayout(false); await Capture("compact-github");
             CheckCalendar();
+            _allowance = _allowance with { Measured = 0 }; GitHubTile();
+            await Capture("github-full", 520);
+            if (Math.Abs(Canvas.GetLeft(Meter().Children[2]) + 5.5 - Meter().Width) > .1) throw new Exception("Full allowance");
+            _allowance = _allowance with { Measured = 10.8m }; GitHubTile();
+            await Capture("github-low", 520);
+            var tip = (Ellipse)Meter().Children[2];
+            if (((SolidColorBrush)tip.Stroke).Color.R < 210) throw new Exception("Low allowance should be warm");
+            _allowance = _allowance with { Measured = 12 }; GitHubTile();
+            await Capture("github-empty", 520);
+            if (((Ellipse)Meter().Children[2]).Opacity > .01) throw new Exception("Empty allowance dot");
+            _allowance = _allowance with { Measured = 5.4m }; GitHubTile();
             if (_panels[6].Children.OfType<Button>().Count() != 1 || _boxes[6].Height != Layout.MinHeight)
                 throw new Exception("Compact GitHub layout");
             Tiles[6].Preset(1);
@@ -502,8 +614,33 @@ internal sealed partial class MainWindow
             Layout.Resize(Tiles, 4, false, 345); Layout.Resize(Tiles, 4, true, Layout.MinHeight);
             _days = true; Relayout(false);
             if (_boxes[4].Width != 345 || _boxes[4].Height != 244) throw new Exception("Compact forecast");
-            await Capture("compact-days");
+            var compactPixels = await Capture("compact-days");
             CheckHeaders();
+            var strip = (Canvas)_panels[4].Children.OfType<Button>().Single().Content;
+            var values = strip.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>())
+                .Where(t => t.Text.Contains('°')).ToArray();
+            if (values.Length != 4) throw new Exception("Compact forecast columns");
+            for (int i = 0; i < values.Length; i++)
+            {
+                var text = values[i];
+                // TextBlock.ActualWidth is the ink width even when alignment
+                // draws the glyphs in the center of a wider column. Measure
+                // the displayed numbers in the captured BGRA pixels instead.
+                var slot = (Grid)text.Parent;
+                var origin = slot.TransformToVisual(_stage).TransformPoint(new(0, 0));
+                double axis = strip.TransformToVisual(_stage).TransformPoint(new((i + .5) * strip.Width / 4, 0)).X;
+                int min = 1920, max = -1;
+                for (int y = (int)Math.Ceiling(origin.Y + 2); y < origin.Y + slot.Height - 1; y++)
+                for (int x = (int)Math.Ceiling(origin.X); x < origin.X + slot.Width; x++)
+                {
+                    int pixel = 4 * (1920 * y + x);
+                    if (compactPixels[pixel] < 195 || compactPixels[pixel + 1] < 195 || compactPixels[pixel + 2] < 195) continue;
+                    min = Math.Min(min, x);
+                    max = Math.Max(max, x);
+                }
+                if (text.IsTextTrimmed || max <= min || Math.Abs((min + max + 1) / 2d - axis) > 2)
+                    throw new Exception($"Day {i} temperature spans {min} to {max}, expected center {axis}");
+            }
             await Press(_panels[4], "Show the next four hours");
             if (_days) throw new Exception("Return to hourly forecast");
             Tiles[4].Preset(1); Relayout(false);

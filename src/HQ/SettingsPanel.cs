@@ -139,7 +139,7 @@ internal sealed partial class MainWindow
                 _palette = null;
                 if (t.Enabled && i == 4) Wake(_weatherSignal);
                 if (t.Enabled && i == 2) WakeMedia();
-                if (t.Enabled && i == Layout.GitHub) Wake(_gitSignal);
+                if (t.Enabled && i == Layout.GitHub) { Wake(_gitSignal); Wake(_allowanceSignal); }
                 if (i == Layout.Azure) AzureVisibility(t.Enabled);
                 Relayout(); Save(); Settings(0);
             }
@@ -370,6 +370,30 @@ internal sealed partial class MainWindow
             GitHubTile(); Save(); Wake(_gitSignal); Warning(false);
             info.Text = path.Length==0 ? "Following your recent repositories." : "Following "+path+".";
         },size:21,bg:Ink,color:Bg),521,0,180,56);
+        Hint("Compute allowance", true);
+        if (_allowance is { } allowance && _builds?.User.Name == allowance.Login)
+        {
+            Hint("The header estimates remaining compute. If a repository changed visibility, enter the amount used from GitHub Billing to match this month.");
+            var match = Row();
+            var input = match.At(Field("Compute used in USD", ""), 0, 0, 323, 56);
+            var note = Hint("Updates every 15 minutes. Adjustments expire each month.");
+            match.At(Btn("Match billing", () =>
+            {
+                if (_allowance != allowance || !allowance.IsFor(_builds?.User.Name ?? "", DateOnly.FromDateTime(DateTime.UtcNow)))
+                { note.Text = "Usage changed. Reopen Devices and try again."; return; }
+                if (!decimal.TryParse(input.Text.Trim(), System.Globalization.NumberStyles.AllowDecimalPoint,
+                    System.Globalization.CultureInfo.InvariantCulture, out decimal used) || used < 0 || used > allowance.Limit)
+                { note.Text = "Enter an amount from zero to the included allowance."; return; }
+                _prefs.GitHubCompute = new(allowance.Login, allowance.Month, allowance.Measured, used);
+                Save(); GitHubTile(); input.Text = ""; note.Text = "Matched to GitHub Billing for this month.";
+            }, size:19, bg:Ink, color:Bg),335,0,200,56);
+            match.At(Btn("Use API", () =>
+            {
+                _prefs.GitHubCompute = null;
+                Save(); GitHubTile(); input.Text = ""; note.Text = "Using the API estimate.";
+            }, size:19),547,0,154,56);
+        }
+        else Hint("To show remaining compute, enable GitHub and authorize billing with gh auth refresh -h github.com -s user.");
     }
     async Task ReadCatalog()
     {
