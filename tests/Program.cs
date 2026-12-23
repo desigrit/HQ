@@ -85,7 +85,7 @@ var usage = GitHubAllowance.Parse("owner", month.AddDays(15), 12m, "owner/dev\r\
     """);
 Assert(usage.Measured == 3m && usage.Remaining(null) == .75, "only eligible compute for the current account and month");
 var checkpoint = new GitHubCheckpoint("owner",month,3,6);
-Assert(usage.Remaining(checkpoint)==.5 && (usage with { Measured=5 }).Remaining(checkpoint) == (double)(1-8m/12m),
+Assert(usage.Remaining(checkpoint)==.5 && Math.Abs((usage with { Measured=5 }).Remaining(checkpoint) - 1d/3) < 1e-12,
     "a billing reading tracks later compute");
 Assert(usage.Remaining(checkpoint with {Login="other"}) == .75 && usage.Remaining(checkpoint with {Month=month.AddMonths(-1)})==.75 &&
     (usage with {Measured=13}).Remaining(null)==0 && (usage with {Measured=0,Month=month.AddMonths(1)}).Remaining(checkpoint)==1,
