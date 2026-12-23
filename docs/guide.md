@@ -85,6 +85,12 @@ Sign in to [GitHub CLI](https://cli.github.com/) with `gh auth login` on this PC
 
 When a build starts, golden lights travel along the branches and around the edge of the card. Once the last running build finishes, the border briefly glows mint for success or coral for failure. Queued runs stay still. Turn off **Settings > Display > Animations** to keep the status labels without motion.
 
+The line in the GitHub header shows your estimated remaining monthly compute. It starts full and green. As you use the allowance, the ring moves left through gold to red-orange. HQ checks your personal Free or Pro account every 15 minutes, even when you pin one repository.
+
+To enable the line, run `gh auth refresh -h github.com -s user` and review GitHub’s authorization prompt. This CLI scope also grants profile access. HQ reads the plan, repository visibility and usage reports. Without billing access the build list and calendar still work.
+
+GitHub groups several discounts together. HQ estimates compute from private runner charges and eligible sandbox usage. If the estimate differs from [GitHub Billing](https://github.com/settings/billing), open **Settings > Devices > Compute allowance**. Enter the dollar amount used under **Actions > Included usage > Compute** and tap **Match billing**. HQ counts subsequent changes from there. The adjustment expires at the start of the next UTC month. **Use API** clears it sooner.
+
 <p align="center">
   <a href="media/build-passed.png"><img src="media/build-passed.png" width="49%" alt="A passed build with a mint check and glow"></a>
   <a href="media/build-failed.png"><img src="media/build-failed.png" width="49%" alt="A failed build with a coral cross and glow"></a>
@@ -100,7 +106,7 @@ HQ checks the directories linked to the account. For Visual Studio credits, sign
 
 For [Visual Studio offers](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data), Cost Management shows usage before credits. The amount due can be lower.
 
-The large amount shows this month’s estimated cost in the subscription’s billing currency. Each blue bar represents one day. Hover over a bar for the amount. Days without a reading stay blank. Azure uses UTC calendar months and HQ checks for updates every 30 minutes.
+The large amount shows this month’s estimated cost in the subscription’s billing currency. Each day stacks costs by the Azure **Project** tag. Untagged charges use their resource group, or **Unassigned** if neither is available. Hover for the total, or tap a day to see each project’s name, color and cost. Use the arrows to move between days. Credits extend below the baseline. Azure uses UTC calendar months and HQ checks for updates every 30 minutes.
 
 The bottom row shows the bill for the previous month, including paid invoices. If [Azure Billing](https://learn.microsoft.com/en-us/rest/api/billing/invoices/list-by-billing-subscription) has no matching invoice or your account can only read [Cost Management](https://learn.microsoft.com/en-us/rest/api/cost-management/query/usage), the row says **cost** and shows the previous month’s usage charges.
 

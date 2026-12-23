@@ -52,6 +52,7 @@ internal static class AzureBillingTests
         check(available.Length == 2 && available[0] == new AzureSubscription(Id, "Dev") &&
             available[1].Label == "Old (Disabled)", "show limited subscriptions with their status");
         await VerifyDirectories(check);
+        await VerifyProjects(check);
         var bill = await api.Read(Id, today, default);
         check(bill.Current?.ToString() == "$4.63" && bill.Previous?.ToString() == "$90.46" && bill.Invoiced,
             "Azure exact daily cost and paid bills by service period");
@@ -77,6 +78,38 @@ internal static class AzureBillingTests
         var adjusted = Preferences.Normalize(old);
         check(Layout.Order(adjusted.Tiles).SequenceEqual(new[] { 6, 5, 4, 3, 2, 1, 0, 7 }) && adjusted.Tiles[Layout.Azure].Enabled &&
             !adjusted.Tiles[1].Enabled && adjusted.Tiles[3].W == 524, "Azure appends to a saved seven-card order");
+    }
+
+    static async Task VerifyProjects(Action<bool, string> check)
+    {
+        const string first = """
+            {"properties":{"columns":[{"name":"PreTaxCost"},{"name":"UsageDate"},{"name":"ResourceGroup"},{"name":"TagKey"},{"name":"TagValue"},{"name":"Currency"}],
+            "rows":[[12,20261225,"previous","Project","Previous","USD"],[3,20270101,"dev","Project","Studio","USD"],
+            [2,20270101,"infra","Project","","USD"],[0.5,20270101,"prod","Project","studio","USD"]],
+            "nextLink":"?page=2"}}
+            """;
+        const string last = """
+            {"properties":{"columns":[{"name":"ResourceGroupName"},{"name":"UsageDate"},{"name":"Cost"},{"name":"Currency"}],
+            "rows":[["infra",20270101,0.2,"USD"],[null,20270101,-0.50,"USD"],["infra",20270102,1.3,"USD"]]}}
+            """;
+        var source = new Responses(Json(first), Json(last), new(HttpStatusCode.Forbidden),
+            new(HttpStatusCode.BadRequest), Json(last), new(HttpStatusCode.NoContent));
+        using var client = new HttpClient(source);
+        var api = new AzureBilling(client, "test");
+        var bill = await api.Read(Id, new(2027,1,2), default);
+        var group = JsonSerializer.Deserialize<JsonElement>(source.Requests[0].Body).GetProperty("dataset").GetProperty("grouping");
+        check(group[0].GetProperty("name").GetString()=="ResourceGroup" && group[1].GetProperty("name").GetString()=="Project" &&
+            group[1].GetProperty("type").GetString()=="TagKey", "request project tags and resource groups together");
+        check(bill.Projects.Length == 3 && bill.Projects.Single(x=>x.Name=="Studio").Daily[0] == 3.5m &&
+            bill.Projects.Single(x=>x.Name=="infra").Daily[0] == 2.2m && bill.Projects.Single(x=>x.Name=="Unassigned").Daily[0]==-.50m,
+            "project tag wins, missing tags use groups, matching tags and pages combine");
+        check(bill.Current?.Amount==6.50m && bill.Previous?.Amount==12 &&
+            bill.Daily.Select((d,i) => bill.Projects.Sum(p=>p.Daily[i]) == (d??0)).All(equal => equal),
+            "project stacks reconcile with daily and monthly cost including credits");
+        var fallback = await api.Read(Id, new(2027,1,2), default);
+        check(fallback.Projects.Length == 2 && fallback.Current?.Amount == 1 &&
+            !source.Requests[4].Body.Contains("TagKey") && source.Requests[4].Body.Contains("ResourceGroup"),
+            "unsupported tags retry with resource group alone");
     }
 
     static async Task VerifyDirectories(Action<bool, string> check)

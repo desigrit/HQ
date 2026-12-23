@@ -15,6 +15,7 @@ public sealed class Preferences
     public Dictionary<int, int>? LegacyRows { get; set; }
     public int MeterSeconds { get; set; } = 30;
     public string GitHubRepo { get; set; } = "";
+    public GitHubCheckpoint? GitHubCompute { get; set; }
     public string AzureAccount { get; set; } = "";
     public Guid AzureSubscription { get; set; }
     public Guid AzureTenant { get; set; }

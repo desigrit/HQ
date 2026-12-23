@@ -21,7 +21,11 @@ internal readonly record struct AzureMoney(decimal Amount, string Currency)
         : FormattableString.Invariant($"{Currency} {Amount:N2}");
 }
 
-internal sealed record AzureStatement(DateOnly Month, AzureMoney? Current, decimal?[] Daily, AzureMoney? Previous, bool Invoiced);
+internal sealed record AzureProject(string Name, decimal[] Daily);
+internal sealed record AzureStatement(DateOnly Month, AzureMoney? Current, decimal?[] Daily, AzureMoney? Previous, bool Invoiced)
+{
+    public AzureProject[] Projects { get; init; } = [];
+}
 
 // The query is scoped to one subscription and spans two UTC calendar months.
 // Keep monetary values in the currency supplied by Azure throughout.
@@ -122,6 +126,29 @@ internal sealed class AzureBilling(HttpClient client, string token)
     {
         var month = today.AddDays(1 - today.Day);
         var previous = month.AddMonths(-1);
+        var groups = new[] { new { type = "Dimension", name = "ResourceGroup" }, new { type = "TagKey", name = "Project" } };
+        AzureStatement costs;
+        // Some subscriptions do not expose tags or the requested dimension.
+        // Each attempt starts fresh, even if a later page failed.
+        for (int count = groups.Length; ; count--)
+        {
+            try { costs = await Usage(subscription, today, month, previous, groups.Take(count).ToArray(), ct); break; }
+            catch (HttpRequestException e) when (count > 0 && e.StatusCode == HttpStatusCode.BadRequest) { }
+        }
+        AzureMoney? bill = null;
+        try { bill = await Invoice(subscription, previous, today, ct); }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException
+            or JsonException or InvalidDataException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            // Billing access is separate from Cost Management. Keep the cost comparison usable.
+        }
+        return bill.HasValue ? costs with { Previous = bill, Invoiced = true } : costs;
+
+    }
+
+    async Task<AzureStatement> Usage(Guid subscription, DateOnly today, DateOnly month, DateOnly previous,
+        object[] grouping, CancellationToken ct)
+    {
         var query = new
         {
             type = "ActualCost", timeframe = "Custom",
@@ -133,17 +160,21 @@ internal sealed class AzureBilling(HttpClient client, string token)
             dataset = new
             {
                 granularity = "Daily",
+                grouping,
                 aggregation = new { totalCost = new { name = "PreTaxCost", function = "Sum" } }
             }
         };
         string url = $"/subscriptions/{subscription:D}/providers/Microsoft.CostManagement/query?api-version=2025-03-01";
         decimal?[] daily = new decimal?[DateTime.DaysInMonth(month.Year, month.Month)];
+        var projects = new Dictionary<string, decimal[]>(StringComparer.OrdinalIgnoreCase);
         AzureMoney? current = null, prior = null;
         await foreach (var page in Pages(url, query, ct))
         {
             var columns = page.GetProperty("columns").EnumerateArray().Select(c => Value(c, "name")).ToArray();
             int date = Array.IndexOf(columns, "UsageDate"), currency = Array.IndexOf(columns, "Currency");
             int cost = Array.FindIndex(columns, c => c is "PreTaxCost" or "Cost" or "totalCost");
+            int tag = Array.FindIndex(columns, c => c is "TagValue" or "Project");
+            int group = Array.FindIndex(columns, c => c is "ResourceGroup" or "ResourceGroupName");
             foreach (var row in page.GetProperty("rows").EnumerateArray())
             {
                 if (date < 0 || currency < 0 || cost < 0 ||
@@ -157,17 +188,23 @@ internal sealed class AzureBilling(HttpClient client, string token)
                 {
                     current = Add(current, amount, unit);
                     daily[day.Day - 1] = (daily[day.Day - 1] ?? 0) + amount;
+                    string? Field(int index) => index >= 0 && row[index].ValueKind == JsonValueKind.String
+                        ? row[index].GetString()?.Trim() : null;
+                    var name = Field(tag);
+                    if (string.IsNullOrEmpty(name)) name = Field(group);
+                    if (string.IsNullOrEmpty(name)) name = "Unassigned";
+                    if (!projects.TryGetValue(name, out var series)) projects[name] = series = new decimal[daily.Length];
+                    series[day.Day - 1] += amount;
                 }
             }
         }
-        AzureMoney? bill = null;
-        try { bill = await Invoice(subscription, previous, today, ct); }
-        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException
-            or JsonException or InvalidDataException or KeyNotFoundException or InvalidOperationException or FormatException)
+        return new(month, current, daily, prior, false)
         {
-            // Billing access is separate from Cost Management. Keep the cost comparison usable.
-        }
-        return new(month, current, daily, bill ?? prior, bill.HasValue);
+            Projects = projects.Where(p => p.Value.Any(v => v != 0))
+                .OrderBy(p => Array.FindIndex(p.Value, v => v != 0))
+                .ThenBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(p => new AzureProject(p.Key, p.Value)).ToArray()
+        };
     }
 
     static AzureMoney Add(AzureMoney? sum, decimal value, string? currency)

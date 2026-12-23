@@ -18,6 +18,14 @@ if (args.Contains("--github-read"))
     return;
 }
 
+if (args.Contains("--allowance"))
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(65));
+    var data = await GitHub.ReadAllowance(timeout.Token);
+    Console.WriteLine(JsonSerializer.Serialize(data));
+    return;
+}
+
 int checks = 0;
 void Assert(bool valid, string label)
 {
@@ -64,6 +72,24 @@ Assert(GitHub.Valid("desigrit/HQ") && !GitHub.Valid("../example") && !GitHub.Val
     && !GitHub.Valid("owner/repo?bad=true") && !GitHub.Valid("o/r/p"), "repository input");
 var account=GitHub.ParseAccount("""{"data":{"viewer":{"login":"dev","repositories":{"nodes":[{"nameWithOwner":"dev/HQ"}]},"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"date":"2026-12-21","contributionCount":11}]}]}}}}}""");
 Assert(account.Calendar.Single().Count == 11 && account.Repositories.Single()=="dev/HQ", "GitHub contribution calendar");
+var month = new DateOnly(2026, 12, 1);
+var usage = GitHubAllowance.Parse("owner", month.AddDays(15), 12m, "owner/dev\r\nowner/test\n", """
+    {"usageItems":[
+    {"date":"2026-12-02T00:00:00Z","product":"actions","sku":"Actions Windows","unitType":"Minutes","repositoryName":"dev","grossAmount":2.21,"netAmount":0},
+    {"date":"2026-12-04","product":"Actions","sku":"Actions Linux","unitType":"minutes","repositoryName":"OWNER/TEST","grossAmount":0.32},
+    {"date":"2026-12-08","product":"actions","sku":"Actions Windows","unitType":"Minutes","repositoryName":"public","grossAmount":23.5},
+    {"date":"2026-12-08","product":"actions","sku":"Actions Storage","unitType":"GigabyteHours","repositoryName":"test","grossAmount":1},
+    {"date":"2026-12-08","product":"actions","sku":"Actions self-hosted","unitType":"Minutes","repositoryName":"dev","grossAmount":40},
+    {"date":"2026-12-05","product":"sandbox","sku":"Sandbox compute","unitType":"hours","grossAmount":0.47},
+    {"date":"2026-11-30","product":"actions","sku":"Actions Linux","unitType":"Minutes","repositoryName":"dev","grossAmount":1}]}
+    """);
+Assert(usage.Measured == 3m && usage.Remaining(null) == .75, "only eligible compute for the current account and month");
+var checkpoint = new GitHubCheckpoint("owner",month,3,6);
+Assert(usage.Remaining(checkpoint)==.5 && (usage with { Measured=5 }).Remaining(checkpoint) == (double)(1-8m/12m),
+    "a billing reading tracks later compute");
+Assert(usage.Remaining(checkpoint with {Login="other"}) == .75 && usage.Remaining(checkpoint with {Month=month.AddMonths(-1)})==.75 &&
+    (usage with {Measured=13}).Remaining(null)==0 && (usage with {Measured=0,Month=month.AddMonths(1)}).Remaining(checkpoint)==1,
+    "cap allowance, ignore another account and start full next month");
 for (int offset = 0; offset < 7; offset++)
 {
     var latestDay = new DateOnly(2027, 1, 3).AddDays(offset);

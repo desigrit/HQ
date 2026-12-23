@@ -9,8 +9,69 @@ internal sealed partial class MainWindow
     readonly UISettings _systemUi = new();
     BranchFlow? _branchFlow;
     readonly SemaphoreSlim _gitSignal = new(0, 1);
+    readonly SemaphoreSlim _allowanceSignal = new(0, 1);
+    GitHubAllowance? _allowance;
+    double? _lastRemaining;
+    string? _lastOwner;
     BuildMonitor? _builds;
     string? _githubError;
+
+    static int AllowanceInterval()
+    {
+        var now = DateTime.UtcNow;
+        var reset = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
+        return (int)Math.Clamp((reset - now).TotalMilliseconds, 1000, 900000);
+    }
+
+    async Task ReadGitHubAllowance()
+    {
+        if (!_prefs.Tiles[Layout.GitHub].Enabled) return;
+        GitHubAllowance? next;
+        try { next = await Task.Run(() => GitHub.ReadAllowance(Lifetime), Lifetime); }
+        catch (Exception) { next = null; } // Optional permission. Never block build monitoring.
+        if (_closed || !_prefs.Tiles[Layout.GitHub].Enabled || next == _allowance) return;
+        _allowance = next;
+        GitHubTile();
+    }
+
+    void AllowanceLine(Canvas panel, double left, double right, GitHubAllowance data)
+    {
+        double width = right - left;
+        if (width < 34) return;
+        double fraction = data.Remaining(_prefs.GitHubCompute);
+        double from = _lastOwner == data.Login && CardMotion && _draft == null ? _lastRemaining ?? fraction : fraction;
+        _lastOwner = data.Login;
+        _lastRemaining = fraction;
+        var rail = panel.At(new Canvas { IsHitTestVisible = false, Tag = "Compute" }, left, 27, width, 12);
+        rail.Named("Estimated remaining GitHub compute allowance");
+        rail.At(Round(Dark ? "42464B" : "DCE0E4", 3), 0, 3, width, 6);
+        if (fraction == 0 && from == 0) return;
+        var green = Brush(Dark ? "68E29C" : "16824D").Color;
+        var gold = Brush(Dark ? "FFD15C" : "B88000").Color;
+        var ember = Brush(Dark ? "FF6345" : "CA3B16").Color;
+        Windows.UI.Color ColorAt(double x) => x <= .4
+            ? PowerTone.Mix(ember, gold, x / .4) : PowerTone.Mix(gold, green, (x - .4) / .6);
+        var ink = new SolidColorBrush(ColorAt(fraction));
+        var fill = rail.At(new Border { Background = ink, CornerRadius = new(3) }, 0, 3, width * fraction, 6);
+        var dot = rail.At(new Ellipse { Fill = Brush(Card), Stroke = ink, StrokeThickness = 2.5 },
+            width * fraction - 5.5, .5, 11, 11);
+        if (from != fraction)
+        {
+            double longest = Math.Max(from, fraction);
+            fill.Width = width * longest;
+            var scale = new ScaleTransform { ScaleX = fraction / longest };
+            fill.RenderTransform = scale;
+            Animate(scale, "ScaleX", from / longest, fraction / longest, 440);
+            var slide = new TranslateTransform();
+            dot.RenderTransform = slide;
+            Animate(slide, "X", (from - fraction) * width, 0, 440);
+            if (fraction == 0 || from == 0) Animate(dot, "Opacity", from == 0 ? 0 : 1, fraction == 0 ? 0 : 1, 440);
+            var change = new ColorAnimation { From = ColorAt(from), To = ColorAt(fraction),
+                Duration = TimeSpan.FromMilliseconds(440), EnableDependentAnimation = true };
+            Storyboard.SetTarget(change, ink); Storyboard.SetTargetProperty(change, "Color");
+            new Storyboard { Children = { change } }.Begin();
+        }
+    }
 
     void SystemMotionChanged(UISettings sender, object args) => Post(RefreshCardMotion);
 
@@ -95,7 +156,17 @@ internal sealed partial class MainWindow
         }
         var data = _builds;
         string account = _githubError != null ? "Offline" : data.Partial && data.Runs.Length > 0 ? "Partial data" : "@" + data.User.Name;
-        c.Label(account, b.Width * .5, 13, b.Width * .5 - 24, 40, slim ? 16 : 18, Muted, false, TextAlignment.Right);
+        var handle = c.Label(account, b.Width * .5, 13, b.Width * .5 - 24, 40, slim ? 16 : 18, Muted, false, TextAlignment.Right);
+        if (_allowance is { } allowance && allowance.IsFor(data.User.Name, DateOnly.FromDateTime(DateTime.UtcNow)))
+        {
+            handle.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double space = slim ? 14 : 23;
+            double handleWidth = Math.Min(handle.DesiredSize.Width + 2, b.Width - 24 - 134 - 2 * space - 34);
+            double handleX = b.Width - 24 - handleWidth;
+            ((Grid)handle.Parent).Place(handleX, 13, handleWidth, 40);
+            AllowanceLine(c, 134 + space, handleX - space, allowance);
+        }
+        else _lastRemaining = null;
         int count = Math.Clamp((b.Height - 165) / 54, 1, 6);
         int rows = Math.Max(1, Math.Min(count, data.Runs.Length));
         double rowH = Math.Clamp((b.Height - 176d) / rows, 46, 54);

@@ -46,23 +46,108 @@ internal sealed partial class MainWindow
         double top = 64 + size * 1.24, bottom = divider - (small ? 12 : 18);
         var days = data.Daily;
         double step = width / days.Length, gap = Math.Clamp(step * .25, 2, 6);
-        double high = Math.Max(0, (double)(days.Max() ?? 0)), low = Math.Min(0, (double)(days.Min() ?? 0));
+        // Keep the project order fixed across days. Refunds extend below a
+        // shared zero line, even on a day with positive charges as well.
+        string[] colors = [Blue, Purple, Teal, Orange, MemoryColor, Dark ? "F393B6" : "AD3C72"];
+        var projects = data.Projects;
+        var bars = Enumerable.Range(0, days.Length).Select(i => projects
+            .Select((p, j) => (p.Name, Cost: p.Daily[i], Color: colors[j % colors.Length]))
+            .Where(s => s.Cost != 0).ToArray()).ToArray();
+        var positive = bars.Select(s => s.Where(p => p.Cost > 0).Sum(p => p.Cost)).ToArray();
+        var negative = bars.Select(s => s.Where(p => p.Cost < 0).Sum(p => p.Cost)).ToArray();
+        double high = (double)positive.Max(), low = (double)negative.Min();
         double scale = (bottom - top - 4) / (high == low ? 1 : high - low);
         double zero = bottom - 2 + low * scale;
+        string AmountText(decimal cost) => new AzureMoney(cost, data.Current!.Value.Currency).ToString();
+        int selected = Array.FindLastIndex(days, day => day.HasValue);
+        if (selected >= 0)
+        {
+            var details = new Flyout();
+            var chart = c.At(Btn("Daily project costs", () => { }, bg: Clear, iconOnly: true),
+                24, top, width, bottom - top);
+            chart.CornerRadius = new(6);
+            int Index(PointerRoutedEventArgs e) => Math.Clamp((int)(e.GetCurrentPoint(chart).Position.X / step), 0, days.Length - 1);
+            var tooltip = new ToolTip();
+            ToolTipService.SetToolTip(chart, tooltip);
+            chart.PointerMoved += (_, e) =>
+            {
+                int i = Index(e);
+                tooltip.Content = $"{period} {i + 1} · " + (days[i] is decimal cost ? AmountText(cost) : "Pending");
+            };
+            chart.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+            {
+                selected = Index(e);
+            }), true);
+            var list = new StackPanel { Spacing = 12, Width = 270 };
+            var scroll = Scroll(list);
+            var back = ActionIcon("Previous day", "\uE76B", () => { }, 16);
+            var next = ActionIcon("Next day", "\uE76C", () => { }, 16);
+            back.Click += (_, _) => { selected = Math.Max(0, selected - 1); ShowDay(); };
+            next.Click += (_, _) => { selected = Math.Min(days.Length - 1, selected + 1); ShowDay(); };
+            void ShowDay()
+            {
+                back.IsEnabled = selected > 0;
+                next.IsEnabled = selected < days.Length - 1;
+                scroll.ChangeView(null, 0, null, true);
+                list.Children.Clear();
+                var heading = new Grid();
+                var day = Text($"{period} {selected + 1}", 18, Muted, true);
+                var sum = Text(days[selected] is decimal cost ? AmountText(cost) : "Pending", 18, Ink, true, TextAlignment.Right);
+                heading.Children.Add(day); heading.Children.Add(sum);
+                list.Children.Add(heading);
+                foreach (var item in bars[selected])
+                {
+                    var row = new Grid();
+                    row.ColumnDefinitions.Add(new() { Width = new GridLength(20) });
+                    row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                    var key = Round(item.Color, 4);
+                    key.Width = key.Height = 11; key.HorizontalAlignment = HorizontalAlignment.Left;
+                    var title = Text(item.Name, 16);
+                    title.TextWrapping = TextWrapping.Wrap;
+                    title.Margin = new Thickness(0, 0, 10, 0);
+                    var amount = Text(AmountText(item.Cost), 16).Tabular();
+                    Grid.SetColumn(title, 1); Grid.SetColumn(amount, 2);
+                    row.Children.Add(key); row.Children.Add(title); row.Children.Add(amount);
+                    list.Children.Add(row);
+                }
+            }
+            var popup = new StackPanel { Spacing = 12, RequestedTheme = _root.RequestedTheme };
+            var nav = new Grid();
+            back.HorizontalAlignment = HorizontalAlignment.Left; next.HorizontalAlignment = HorizontalAlignment.Right;
+            back.Width = next.Width = 48; back.Height = next.Height = 44;
+            nav.Children.Add(back); nav.Children.Add(Text("Projects", 18, Ink, true, TextAlignment.Center)); nav.Children.Add(next);
+            popup.Children.Add(nav);
+            scroll.MaxHeight = 265;
+            popup.Children.Add(scroll);
+            details.Content = popup;
+            details.Opening += (_, _) => ShowDay();
+            chart.Flyout = details;
+        }
         for (int i = 0; i < days.Length; i++)
         {
             double x = 24 + i * step + gap / 2, barWidth = step - gap;
             if (days[i] is not decimal cost)
             {
-                c.At(Round(EdgeColor, 2), x, zero - 1.5, barWidth, 3);
+                c.At(Round(EdgeColor, 2), x, zero - 1.5, barWidth, 3).IsHitTestVisible = false;
                 continue;
             }
-            double value = (double)cost * scale;
-            double y = zero - Math.Max(0, value);
-            var bar = c.At(Round(Blue, Math.Min(5, barWidth / 2)), x, y - 1, barWidth, Math.Abs(value) + 2);
-            var label = $"{period} {i + 1} · {new AzureMoney(cost, data.Current!.Value.Currency)}";
-            bar.Named(label);
-            ToolTipService.SetToolTip(bar, label);
+            decimal height = positive[i] - negative[i];
+            double y = zero - (double)positive[i] * scale;
+            var bar = c.At(Round(Blue, Math.Min(4, barWidth / 2)), x, y - 1, barWidth, (double)height * scale + 2);
+            bar.IsHitTestVisible = false;
+            bar.Named($"{period} {i + 1} · {AmountText(cost)}");
+            if (height == 0) continue;
+            var stack = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
+            decimal cursor = 0;
+            foreach (var part in bars[i].Where(p => p.Cost > 0).Reverse().Concat(bars[i].Where(p => p.Cost < 0)))
+            {
+                var color = Brush(part.Color).Color;
+                stack.GradientStops.Add(new() { Color = color, Offset = (double)(cursor / height) });
+                cursor += Math.Abs(part.Cost);
+                stack.GradientStops.Add(new() { Color = color, Offset = (double)(cursor / height) });
+            }
+            bar.Background = stack;
         }
         c.At(Round(EdgeColor, 0), 24, divider, width, 1);
         var previous = data.Month.AddMonths(-1).ToString(small ? "MMM" : "MMMM", culture);
