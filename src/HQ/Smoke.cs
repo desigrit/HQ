@@ -614,7 +614,7 @@ internal sealed partial class MainWindow
             Layout.Resize(Tiles, 4, false, 345); Layout.Resize(Tiles, 4, true, Layout.MinHeight);
             _days = true; Relayout(false);
             if (_boxes[4].Width != 345 || _boxes[4].Height != 244) throw new Exception("Compact forecast");
-            await Capture("compact-days");
+            var compactPixels = await Capture("compact-days");
             CheckHeaders();
             var strip = (Canvas)_panels[4].Children.OfType<Button>().Single().Content;
             var values = strip.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>())
@@ -623,10 +623,23 @@ internal sealed partial class MainWindow
             for (int i = 0; i < values.Length; i++)
             {
                 var text = values[i];
-                double center = text.TransformToVisual(strip).TransformPoint(new(text.ActualWidth / 2, 0)).X;
-                if (text.TextAlignment != TextAlignment.Center || text.IsTextTrimmed ||
-                    Math.Abs(center - (i + .5) * strip.Width / 4) > 1.2)
-                    throw new Exception($"Day {i} temperature is off center at {center}");
+                // TextBlock.ActualWidth is the ink width even when alignment
+                // draws the glyphs in the center of a wider column. Measure
+                // the displayed numbers in the captured BGRA pixels instead.
+                var slot = (Grid)text.Parent;
+                var origin = slot.TransformToVisual(_stage).TransformPoint(new(0, 0));
+                double axis = strip.TransformToVisual(_stage).TransformPoint(new((i + .5) * strip.Width / 4, 0)).X;
+                int min = 1920, max = -1;
+                for (int y = (int)Math.Ceiling(origin.Y + 2); y < origin.Y + slot.Height - 1; y++)
+                for (int x = (int)Math.Ceiling(origin.X); x < origin.X + slot.Width; x++)
+                {
+                    int pixel = 4 * (1920 * y + x);
+                    if (compactPixels[pixel] < 195 || compactPixels[pixel + 1] < 195 || compactPixels[pixel + 2] < 195) continue;
+                    min = Math.Min(min, x);
+                    max = Math.Max(max, x);
+                }
+                if (text.IsTextTrimmed || max <= min || Math.Abs((min + max + 1) / 2d - axis) > 2)
+                    throw new Exception($"Day {i} temperature spans {min} to {max}, expected center {axis}");
             }
             await Press(_panels[4], "Show the next four hours");
             if (_days) throw new Exception("Return to hourly forecast");
