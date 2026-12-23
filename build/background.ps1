@@ -4,8 +4,8 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw "Run the background audio check on a
 $test = (New-Item -ItemType Directory -Path "artifacts/audio-check").FullName
 Copy-Item -Path "artifacts/win-x64/*" -Destination $test -Recurse
 $server = Join-Path $test "backend/server"
-Copy-Item "$server/capture_worker.py" "$server/original_worker.py"
-Copy-Item tests/endpoint_capture.py "$server/capture_worker.py" -Force
+Copy-Item "$server/coreaudio.py" "$server/native_audio.py"
+Copy-Item tests/endpoint_capture.py "$server/coreaudio.py" -Force
 $folder = (New-Item -ItemType Directory -Path "caption-check").FullName
 Add-Type -AssemblyName System.Speech
 $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer

@@ -5,11 +5,24 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from . import coreaudio, original_worker
+from .native_audio import *  # Keep the rest of the pinned Core Audio interface.
 from .config import FRAME_SAMPLES
 
+if os.environ.get("GITHUB_ACTIONS") != "true":
+    raise RuntimeError("Sample audio requires the isolated Windows workflow.")
 
-class SampleEndpoint:
+
+def default_endpoint_id(kind):
+    # Both the capture worker and the manager's default-device polling must
+    # see the same endpoint or the manager restarts the file every two seconds.
+    return "ci"
+
+
+def list_endpoints(kind):
+    return [dict(loopback=True, is_default_output=True, name="Windows sample", index=0, endpoint_id="ci")]
+
+
+class EndpointStream:
     capture_rate = 16000
     capture_channels = 1
 
@@ -39,10 +52,3 @@ class SampleEndpoint:
             end = offset + FRAME_SAMPLES
             yield pcm[offset:end] if end <= len(pcm) else silence
             offset = end
-
-
-if __name__ == "__main__" and os.environ.get("GITHUB_ACTIONS") == "true":
-    coreaudio.list_endpoints = lambda kind: [dict(
-        loopback=True, is_default_output=True, name="Windows sample", index=0, endpoint_id="ci")]
-    coreaudio.EndpointStream = SampleEndpoint
-    original_worker.main()
