@@ -1,7 +1,7 @@
 <h1 align="center">HQ</h1>
 
 <p align="center">
-  <strong>A little control panel for my workstation setup.</strong><br>
+  <strong>A little control panel for my 10 inch mini-display on my workstation.</strong><br>
  </p>
 
 <p align="center">
@@ -24,6 +24,6 @@ Lots of little cool finishing touches to make this fluid and delightful to use. 
 
 ## Room for the conversation
 
-Tap **Listen** and the dashboard makes room for live captions powered by [Sunno](https://github.com/desigrit/sunno). Your music and lights stay within reach. Tap **Stop** and the words vanish, leaving your layout just as you set it.
+Tap **Listen** and the dashboard makes room for live captions powered by [Sunno](https://github.com/desigrit/sunno).
 
 ![Live captions on the left, with the system meters above and the other six cards still in reach](https://raw.githubusercontent.com/desigrit/HQ/main/docs/media/live-captions.png)
