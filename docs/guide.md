@@ -13,7 +13,7 @@ HQ is a Windows companion dashboard for a 1920 × 720 touchscreen. Control the r
 
 The portable build targets Windows 10 version 2004 or newer and Windows 11. It includes .NET, the Windows App SDK and the local caption runtime.
 
-![Moving the Weather card onto Live captions in the layout editor](media/layout.png)
+![The layout editor with three cards above five, individual resize handles and a Save button](media/layout.png)
 
 ## Everyday use
 
@@ -27,7 +27,7 @@ In **Settings > Display**, choose **Light** or **Dark** to give HQ its own theme
 
 Dark mode uses a pure black background (#000000) around the charcoal cards.
 
-![The seven-card dashboard in light mode](media/light.png)
+![The eight-card dashboard in light mode, including GitHub and Azure](media/light.png)
 
 ### Audio output and batteries
 
