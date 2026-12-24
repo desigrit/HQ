@@ -12,16 +12,13 @@
 
 ![HQ in dark mode with eight cards, including the Shelly power graph, GitHub allowance ring and Azure spending stacked by project](https://raw.githubusercontent.com/desigrit/HQ/main/docs/media/dashboard.png)
 
-## Watts and sparks
-
-I can spot a power spike out of the corner of my eye. The Shelly card glows gold at **500 W**, orange at **700 W** and red at **900 W**. On the GitHub card, sparks race along the branches until the build finishes. A passing build gets a flash of mint.
+## The little things
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/desigrit/HQ/main/docs/media/shelly-power.gif"><img src="https://raw.githubusercontent.com/desigrit/HQ/main/docs/media/shelly-power.gif" width="49%" alt="The Shelly border and graph tip turn gold, orange and red as power rises, then fade as it falls."></a>
   <a href="https://raw.githubusercontent.com/desigrit/HQ/main/docs/media/branch-flow.gif"><img src="https://raw.githubusercontent.com/desigrit/HQ/main/docs/media/branch-flow.gif" width="49%" alt="Golden sparks trace a GitHub build above the 12-week activity chart. The border glows mint when the build passes."></a>
 </p>
 
-## The little things
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/desigrit/HQ/main/docs/media/lights.gif"><img src="https://raw.githubusercontent.com/desigrit/HQ/main/docs/media/lights.gif" width="49%" alt="The Lounge switch bounces off and on while the Office row fills and empties as its brightness changes."></a>
