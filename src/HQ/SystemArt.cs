@@ -175,7 +175,7 @@ internal sealed partial class SystemFace
             int k = _compute[j];
             float cell = (group - 14) / _compute.Length, cx = 7 + (j + .5f) * cell;
             Text(ds, Labels[k] + "  " + Unit(k), cx - cell / 2, topH * .215f, cell, 18, _muted, Align.Center);
-            Flaps(ds, k, cx, topH * .625f, Min(_compact ? 34 : 45, Min(topH * .38f, cell / (k == 2 ? 3.25f : 2.65f))));
+            Flaps(ds, k, cx, topH * .625f, Min(_compact ? 34 : 45, Min(topH * .38f, cell / (k == 2 ? 3.25f : 2.65f))), cell);
             if (_compact && _network && j == _compute.Length - 1) ds.DrawLine(group, 16, group, _h - 16, _line);
         }
         if (!_network) return;
@@ -186,11 +186,11 @@ internal sealed partial class SystemFace
             float x = left + (j + .5f) * w, y = (_compact ? 0 : topH) + h * .215f;
             Arrow(ds, k, x - 36, y, 17);
             Text(ds, _rateUnit, x - 19, y, 70, 18, _muted);
-            Flaps(ds, k, x, (_compact ? 0 : topH) + h * .61f, Min(35, h * .35f));
+            Flaps(ds, k, x, (_compact ? 0 : topH) + h * .61f, Min(35, h * .35f), w);
         }
     }
 
-    void Flaps(CanvasDrawingSession ds, int k, float cx, float cy, float size)
+    void Flaps(CanvasDrawingSession ds, int k, float cx, float cy, float size, float cell)
     {
         string value = _values[k];
         var color = ColorOf(k < 2 ? "FFCF65" : "F1EEE4");
@@ -223,7 +223,7 @@ internal sealed partial class SystemFace
             ds.DrawLine(x, cy, x + w, cy, Alpha(ColorOf("000000"), .7f), 1);
         }
         // Keep a thin history trace directly under each set of digits.
-        float span = Min(112, size * 2.75f);
+        float span = Min(cell - 24, Min(112, size * 2.75f));
         Trace(ds, k, cx - span / 2, cy + h / 2 + 3, span, 6, color, 0);
     }
 }
