@@ -9,7 +9,7 @@ public readonly record struct Box(int X, int Y, int Width, int Height)
 
 public static partial class Layout
 {
-    public static readonly string[] Titles = ["Live captions", "Home", "Now playing", "Shelly plug", "Weather", "System info", "GitHub", "Azure"];
+    public static readonly string[] Titles = ["Live captions", "Home", "Now playing", "Shelly plug", "Weather", "System", "GitHub", "Azure"];
     public const int Count = 8, Shelly = 3, GitHub = 6, Azure = 7, StripControls = 202;
     public const int DimmerExpansion = 348;
     public static string Time(DateTime now) => now.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);

@@ -58,6 +58,7 @@ for (int mask = 0; mask < (1 << Layout.Count); mask++)
         }
     }
 var prefs = new Preferences();
+MeterHistoryTests.Verify(Assert);
 var meter = new Metrics(43,29,7.5,4,1,"example");
 Assert(meter.MemoryLabel == "7.5 G" && meter.MemoryLoad == 15.625, "48 G memory scale");
 Assert((meter with { Vram = 48 }).MemoryLoad == 100 && (meter with { Vram = double.NaN }).MemoryLabel == "N/A", "memory extremes");

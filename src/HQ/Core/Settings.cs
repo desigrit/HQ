@@ -5,6 +5,7 @@ using System.Text.Json;
 namespace HQ;
 
 public enum ThemeMode { System = 0, Light = 1, Dark = 2 }
+public enum MeterStyle { Classic, Tide, Ridgelines, SplitFlap, TuningScale }
 
 public sealed class Preferences
 {
@@ -14,6 +15,7 @@ public sealed class Preferences
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<int, int>? LegacyRows { get; set; }
     public int MeterSeconds { get; set; } = 30;
+    public MeterStyle MeterStyle { get; set; } = MeterStyle.Classic;
     public string GitHubRepo { get; set; } = "";
     public GitHubCheckpoint? GitHubCompute { get; set; }
     public string AzureAccount { get; set; } = "";
@@ -78,7 +80,8 @@ public sealed class Preferences
         p.AzureAccount ??= "";
         if (p.AzureAccount.Length == 0) p.AzureSubscription = p.AzureTenant = Guid.Empty;
         p.GitHubRepo ??= "";
-        if (p.MeterSeconds != 60) p.MeterSeconds = 30;
+        if (!MeterRanges.Seconds.Contains(p.MeterSeconds)) p.MeterSeconds = MeterRanges.Seconds[0];
+        if (!Enum.IsDefined(p.MeterStyle)) p.MeterStyle = MeterStyle.Classic;
         p.ApprovedModels ??= [];
         if (!Enum.IsDefined(p.Theme)) p.Theme = ThemeMode.System;
         p.Brightness = Math.Clamp(p.Brightness, 10, 100);

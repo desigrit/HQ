@@ -6,7 +6,11 @@ namespace HQ;
 
 internal sealed partial class MainWindow
 {
-    readonly List<Metrics> _metrics = [];
+    readonly MeterHistory _metrics = new();
+    SystemFace? _systemFace;
+    bool SystemMotion => CardMotion && _draft == null && AppWindow.IsVisible
+        && AppWindow.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter
+            { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized };
     readonly Canvas?[] _plots = new Canvas?[3];
     readonly TextBlock?[] _numbers = new TextBlock?[5];
     History _history = new();
@@ -21,25 +25,26 @@ internal sealed partial class MainWindow
     PowerEdge? _powerEdge;
     PowerInk? _powerInk;
     Border? _cursor;
-    DateTimeOffset _lastMetrics;
     static string Percent(double d) => double.IsFinite(d) ? $"{d:0}%" : "N/A";
     static string Rate(double n) => !double.IsFinite(n) ? "N/A" : n >= 100 ? $"{n:0}" : $"{n:0.0}";
     void Sample(Metrics m)
     {
-        if (_metrics.Count > 0 && _metrics[^1].Adapter != m.Adapter)
-            for (int i = 0; i < _metrics.Count; i++) _metrics[i] = _metrics[i] with { Gpu = double.NaN, Vram = double.NaN };
-        if (m.At - _lastMetrics > TimeSpan.FromSeconds(4) || m.At < _lastMetrics) _metrics.Clear();
-        _lastMetrics = m.At;
         _metrics.Add(m);
-        _metrics.RemoveAll(s => m.At - s.At > TimeSpan.FromSeconds(62));
         UpdateMeters(true);
     }
 
     void MetersTile()
     {
+        _systemFace?.Dispose(); _systemFace = null;
         var c = _panels[5]; c.Children.Clear(); Array.Clear(_plots); Array.Clear(_numbers); _rateUnit = null;
         if (!_boxes.TryGetValue(5, out var b)) return;
-        if (_compact) MeterStrip(c, b);
+        if (!_compact) SystemHeading(c, b.Width);
+        if (_prefs.MeterStyle != MeterStyle.Classic)
+        {
+            _systemFace = new(c, _prefs.MeterStyle, _compact, _prefs.Meters);
+            _systemFace.AllowMotion(SystemMotion);
+        }
+        else if (_compact) MeterStrip(c, b, _prefs.Meters, _plots, _numbers, out _rateUnit);
         else SharedTimeline(c, b);
         UpdateMeters(false);
     }
@@ -51,19 +56,24 @@ internal sealed partial class MainWindow
                 c.At(Round(color, .8), x + k * (width + 2) / 4, mid - 1.5, (width - 6) / 4, 3);
     }
 
-    void SharedTimeline(Canvas c, Box b)
+    void SystemHeading(Canvas c, int width)
     {
         int seconds = _prefs.MeterSeconds;
-        c.Heading(Mark.Performance, Layout.Titles[5], b.Width, 112);
-        var time = c.At(Btn(seconds + " s", () =>
+        int nextSeconds = MeterRanges.Next(seconds);
+        c.Heading(Mark.Performance, Layout.Titles[5], width, 112);
+        var time = c.At(Btn(MeterRanges.Label(seconds), () =>
         {
-            _prefs.MeterSeconds = 90 - seconds; Save(); MetersTile();
+            _prefs.MeterSeconds = nextSeconds; Save(); MetersTile();
             var next = _panels[5].Children.OfType<Button>().First();
             if (Motion) Bounce(next);
             if (FocusManager.GetFocusedElement(_root.XamlRoot) == null) next.Focus(FocusState.Programmatic);
-        }, "\uE81C", 18, Clear, Muted), b.Width - 106, 7, 94, 52);
-        time.Named($"Show {90 - seconds} seconds of history");
-        ToolTipService.SetToolTip(time, $"Last {seconds} seconds. Tap for {90 - seconds} seconds.");
+        }, "\uE81C", 18, Clear, Muted), width - 106, 7, 94, 52);
+        time.Named($"Show {MeterRanges.Description(nextSeconds)} of history");
+        ToolTipService.SetToolTip(time, $"Last {MeterRanges.Description(seconds)}. Tap for {MeterRanges.Description(nextSeconds)}.");
+    }
+
+    void SharedTimeline(Canvas c, Box b)
+    {
         bool narrow = b.Width < 445;
         double margin = narrow ? 18 : 24, width = b.Width - 2 * margin;
         bool net = _prefs.Meters[2];
@@ -126,16 +136,17 @@ internal sealed partial class MainWindow
         _plots[2]!.Named("Network history");
     }
 
-    void MeterStrip(Canvas c, Box b)
+    static void MeterStrip(Canvas c, Box b, bool[] enabled, Canvas?[] plots, TextBlock?[] numbers, out TextBlock? unit)
     {
-        int count = _prefs.Meters.Count(x => x);
+        unit = null;
+        int count = enabled.Count(x => x);
         const int gap = 12;
         double slot = (b.Width - gap * (count - 1)) / (double)count;
         double h = Math.Min(82, b.Height - 6);
         int idx = 0;
         for (int i = 0; i < 3; i++)
         {
-            if (!_prefs.Meters[i]) continue;
+            if (!enabled[i]) continue;
             double x = idx * (slot + gap), y = (b.Height - h) / 2;
             bool mini = slot < 408;
             double inset = mini ? 12 : 17;
@@ -153,7 +164,7 @@ internal sealed partial class MainWindow
                     0, (h - icon) / 2, icon, icon);
                 labelX = icon + 7;
                 line.Label("CPU", labelX, 0, 52, h, mini ? 17 : 20, Teal, true);
-                _numbers[0] = line.Label("...", labelX + 44, 0, legend - labelX - 44, h,
+                numbers[0] = line.Label("...", labelX + 44, 0, legend - labelX - 44, h,
                     mini ? 21 : 25, Ink, true, TextAlignment.Right).Tabular();
             }
             else if (i == 1)
@@ -166,43 +177,79 @@ internal sealed partial class MainWindow
                     TraceKey(line, 0, mid, mark, color, j == 1);
                     line.Label(j == 0 ? "GPU" : "VRAM", labelX, mid - 16, mini ? 58 : 68,
                         32, mini ? 17 : 20, color, true);
-                    _numbers[1 + j] = line.Label("...", legend - (mini ? 62 : 72), mid - 16, mini ? 62 : 72, 32,
+                    numbers[1 + j] = line.Label("...", legend - (mini ? 62 : 72), mid - 16, mini ? 62 : 72, 32,
                         mini ? 18 : 21, Ink, true, TextAlignment.Right).Tabular();
                 }
             }
             else
             {
                 line.Label("Network", 0, h / 2 - 29, legend - 45, 28, mini ? 16 : 18, Muted, true);
-                _rateUnit = line.Label("Mbps", 0, h / 2 - 29, legend, 28, 16, Muted, false, TextAlignment.Right);
+                unit = line.Label("Mbps", 0, h / 2 - 29, legend, 28, 16, Muted, false, TextAlignment.Right);
                 for (int j = 0; j < 2; j++)
                 {
                     double cell = legend / 2, at = j == 0 ? 0 : cell + 3;
                     string color = j == 0 ? Blue : Orange;
                     double arrow = mini ? 15 : 17;
                     line.At(Icon(j == 0 ? "\uE74B" : "\uE74A", arrow, color), at, h / 2 - 2, arrow, 31);
-                    _numbers[3 + j] = line.Label("...", at + arrow + 3, h / 2 - 2, cell - arrow - 3, 31, mini ? 17 : 20, color, true).Tabular();
+                    numbers[3 + j] = line.Label("...", at + arrow + 3, h / 2 - 2, cell - arrow - 3, 31, mini ? 17 : 20, color, true).Tabular();
                 }
             }
             double chartH = h * .71, chartX = legend + (mini ? 12 : 16);
-            _plots[i] = line.At(new Canvas(), chartX, (h - chartH) / 2, w - chartX, chartH);
+            plots[i] = line.At(new Canvas(), chartX, (h - chartH) / 2, w - chartX, chartH);
             idx++;
         }
     }
     void UpdateMeters(bool animate)
     {
-        if (_metrics.Count == 0 || !_boxes.ContainsKey(5)) return;
-        var m = _metrics[^1];
+        if (_metrics.Latest == null || !_boxes.ContainsKey(5)) return;
+        var visible = _metrics.Window(_prefs.MeterSeconds);
+        if (_systemFace != null)
+            _systemFace.Update(visible, _prefs.MeterSeconds, animate);
+        else
+            UpdateClassic(visible, _prefs.MeterSeconds, _prefs.Meters, _plots, _numbers, _rateUnit, _compact, animate && SystemMotion);
+    }
+
+    readonly List<SystemFace> _systemPreviews = [];
+    void DisposeSystemPreviews()
+    {
+        foreach (var preview in _systemPreviews) preview.Dispose();
+        _systemPreviews.Clear();
+    }
+
+    void SystemPreview(Canvas host, MeterStyle style, bool compact)
+    {
+        // Use the real strip renderer. The preview stays still while settings are open.
+        var visible = _metrics.Window(_prefs.MeterSeconds);
+        if (visible.Length == 0) visible = [SystemFace.Unavailable];
+        if (style == MeterStyle.Classic)
+        {
+            var plots = new Canvas?[3];
+            var numbers = new TextBlock?[5];
+            MeterStrip(host, new(0, 0, (int)host.Width, (int)host.Height), _prefs.Meters, plots, numbers, out var unit);
+            UpdateClassic(visible, _prefs.MeterSeconds, _prefs.Meters, plots, numbers, unit, true, false);
+        }
+        else
+        {
+            var preview = new SystemFace(host, style, compact, _prefs.Meters);
+            _systemPreviews.Add(preview);
+            preview.Update(visible, _prefs.MeterSeconds, false);
+        }
+    }
+
+    static void UpdateClassic(Metrics[] visible, int seconds, bool[] enabled, Canvas?[] plots,
+        TextBlock?[] numbers, TextBlock? unit, bool compact, bool animate)
+    {
+        var m = visible[^1];
         bool gigabit = m.Down >= 1000 || m.Up >= 1000;
-        if (_rateUnit != null) _rateUnit.Text = gigabit ? "Gbps" : "Mbps";
+        if (unit != null) unit.Text = gigabit ? "Gbps" : "Mbps";
         double divisor = gigabit ? 1000 : 1;
         string[] values = [Percent(m.Cpu), Percent(m.Gpu), m.MemoryLabel, Rate(m.Down / divisor), Rate(m.Up / divisor)];
-        for (int i = 0; i < 5; i++) if (_numbers[i] != null) _numbers[i]!.Text = values[i];
-        var visible = _metrics.Where(s => (m.At - s.At).TotalSeconds <= _prefs.MeterSeconds + 1).ToArray();
-        var speed = Math.Max(1, visible.SelectMany(v => new[] { v.Down, v.Up }).Where(double.IsFinite).DefaultIfEmpty(0).Max() * 1.12);
+        for (int i = 0; i < 5; i++) if (numbers[i] != null) numbers[i]!.Text = values[i];
+        double speed = SystemFace.NetworkScale(visible);
         for (int i = 0; i < 3; i++)
         {
-            if (_plots[i] is not { } plot) continue;
-            double step = plot.Width / _prefs.MeterSeconds;
+            if (plots[i] is not { } plot) continue;
+            double step = plot.Width / seconds;
             plot.Clip = new RectangleGeometry { Rect = new Rect(0, 0, plot.Width, plot.Height) };
             plot.Children.Clear();
             var moving = plot.At(new Canvas(), 0, 0, plot.Width + step, plot.Height);
@@ -214,15 +261,15 @@ internal sealed partial class MainWindow
                 if (points.Length > 0 && double.IsFinite(points[^1].Y))
                     moving.At(Round(color, 3), points[^1].X - 2.5, points[^1].Y - 2.5, 5, 5);
             }
-            if (i == 0 && _prefs.Meters[0]) Line(x => x.Cpu, Teal);
-            if (_prefs.Meters[1] && i == (_compact ? 1 : 0))
+            if (i == 0 && enabled[0]) Line(x => x.Cpu, Teal);
+            if (enabled[1] && i == (compact ? 1 : 0))
             {
-                Line(x => x.Gpu, Purple, shade: _compact || !_prefs.Meters[0]);
+                Line(x => x.Gpu, Purple, shade: compact || !enabled[0]);
                 Line(x => x.MemoryLoad, MemoryColor, true);
             }
             if (i == 2) { Line(x => x.Down, Blue); Line(x => x.Up, Orange, shade: false); }
             var visual = ElementCompositionPreview.GetElementVisual(moving);
-            if (Motion && animate && _metrics.Count > 1)
+            if (animate && visible.Length > 1)
             {
                 var slide = visual.Compositor.CreateScalarKeyFrameAnimation();
                 var linear = visual.Compositor.CreateLinearEasingFunction();

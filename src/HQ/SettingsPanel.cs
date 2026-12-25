@@ -8,8 +8,12 @@ internal sealed partial class MainWindow
     int _page, _searchId;
     StackPanel? _options;
     UIElement? _shade;
-    const int CaptionPage = 5, AzurePage = 6;
-    static readonly string[] Pages = ["Tiles", "Lights", "Weather", "Devices", "Display", "Captions", "Azure"];
+    const int CaptionPage = 5, AzurePage = 6, SystemPage = 7;
+    static readonly (string Title, int Width)[] Pages =
+    [
+        ("Tiles", 68), ("Lights", 83), ("Weather", 104), ("Devices", 96),
+        ("Display", 93), ("Captions", 108), ("Azure", 80), ("System", 94)
+    ];
     ModelStatus[] _modelInfo = [];
     bool _readingCatalog, _catalogFailed;
     string? _shownDevice;
@@ -22,6 +26,7 @@ internal sealed partial class MainWindow
     {
         if (_settings == null || _deviceGuard?.Invoke(HideSettings) == true) return;
         _deviceGuard = null; _manualSizes.Clear();
+        DisposeSystemPreviews();
         _stage.Children.Remove(_settings); _settings = null; _options = null;
         if (_shade != null) _stage.Children.Remove(_shade);
         _shade = null; _previewLabel = null; _previewStop = null; PlaceNotice();
@@ -69,7 +74,11 @@ internal sealed partial class MainWindow
             _stage.At(overlay, 786, 0, 1134, 720);
             _previewLabel = overlay.Label("Live preview", 27, 84, 1000, 52, 25, Muted, true);
         }
-        else _stage.Children.Remove(_settings!);
+        else
+        {
+            DisposeSystemPreviews();
+            _stage.Children.Remove(_settings!);
+        }
         _searchId++;
         if (_previewLabel != null) _previewLabel.Foreground = Brush(Muted);
         if (_shade is Canvas preview)
@@ -83,12 +92,15 @@ internal sealed partial class MainWindow
         PlaceNotice();
         panel.Label("Settings", 30, 13, 360, 65, 38, Ink, true);
         panel.At(Btn("Done", HideSettings, size: 23, bg: Ink, color: Bg), 615, 18, 132, 55);
+        int left = 20;
         for (int i = 0; i < Pages.Length; i++)
         {
             int index = i;
-            var tab = panel.At(Btn(Pages[i], () => { if (index != _page) Settings(index); },
-                size: 20, bg: page == i ? Ink : Clear, color: page == i ? Bg : Muted), 20 + 106 * i, 90, 104, 53);
+            var (title, width) = Pages[i];
+            var tab = panel.At(Btn(title, () => { if (index != _page) Settings(index); },
+                size: 20, bg: page == i ? Ink : Clear, color: page == i ? Bg : Muted), left, 90, width, 53);
             AutomationProperties.SetItemStatus(tab, page == i ? "Selected" : "");
+            left += width + 2;
         }
         _options = new StackPanel { Spacing = 10, Padding = new(0, 4, 0, 24) };
         panel.At(Scroll(_options), 30, 156, 735, 564);
@@ -101,6 +113,7 @@ internal sealed partial class MainWindow
             case 4: DisplaySettings(); break;
             case CaptionPage: CaptionSettings(); break;
             case AzurePage: AzureSettings(); break;
+            case SystemPage: SystemSettings(); break;
         }
         if (open && Motion)
         {
@@ -175,20 +188,6 @@ internal sealed partial class MainWindow
                 preset.IsEnabled = t.Enabled;
                 row.At(preset, 407 + 98 * j, 6, 96, 52);
             }
-        }
-        var meters = Row(64);
-        string[] names = ["CPU", "GPU + VRAM", "Network"];
-        for (int i = 0; i < 3; i++)
-        {
-            int index = i; bool selected = _prefs.Meters[i];
-            var option = Btn(names[i], () =>
-            {
-                if (_prefs.Meters[index] && _prefs.Meters.Count(on => on) == 1) _prefs.Tiles[5].Enabled = false;
-                else _prefs.Meters[index] = !_prefs.Meters[index];
-                Save(); Relayout(); Settings(0);
-            }, selected ? "\uE73E" : null, 20, selected ? Ink : Pad, selected ? Bg : Ink);
-            option.IsEnabled = _prefs.Tiles[5].Enabled;
-            meters.At(option, 5 + i * 236, 3, 225, 55);
         }
     }
     void LightSettings()

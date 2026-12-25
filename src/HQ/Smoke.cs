@@ -137,7 +137,8 @@ internal sealed partial class MainWindow
                     throw new Exception("Saved theme was not applied at startup");
                 if (Layout.Order(Tiles)[0] != 4 || _boxes[4].X != 18 || _boxes[4].Y != 84)
                     throw new Exception("Saved order was not applied at startup");
-                if (_prefs.MeterSeconds != 60 || !_prefs.Tiles[6].Enabled) throw new Exception("GitHub or graph interval lost");
+                if (_prefs.MeterSeconds != 86400 || _prefs.MeterStyle != MeterStyle.Tide || !_prefs.Tiles[6].Enabled)
+                    throw new Exception("GitHub, System style or history interval lost");
                 if (_boxes.Values.Count(b => b.Y == 84) != 3 || _boxes.Count != 8)
                     throw new Exception("Saved three and five split was lost on restart");
                 if (_prefs.Brightness != 48 || Math.Abs(_shadeLayer.Opacity - .52) > .005 || !_prefs.Animations)
@@ -219,7 +220,7 @@ internal sealed partial class MainWindow
                 _metrics.Add(new(39 + 12 * Math.Sin(i * .64), 42 + 15 * Math.Sin(i * .41), 7.5 + .65 * Math.Sin(i * .34),
                     28 + 19 * Math.Sin(i * .56), 10 + 4 * Math.Sin(i * .5), "demo")
                 { At = sampleTime.AddSeconds(i - 61) });
-            _metrics[^1] = new(45, 39, 7.5, 23.6, 11, "demo") { At = sampleTime };
+            _metrics.Add(new(45, 39, 7.5, 23.6, 11, "demo") { At = sampleTime });
             int[] hour = [123,128,113,121,122,142,143,171,173,168,159,254,503,589,567,601,612,584,617,622,602,562,603,640,611,641,667,578,608,602,610,
                 230,181,182,173,171,170,174,173,207,201,197,222,211,228,247,265,291,545,562,669,661,753,784,745,702,672,669,665,685,684];
             void SeedPower(double target)
@@ -283,7 +284,11 @@ internal sealed partial class MainWindow
             await Press(_panels[5], "Show 60 seconds of history");
             if (_prefs.MeterSeconds != 60) throw new Exception("Graph range");
             await Capture("minute");
-            await Press(_panels[5], "Show 30 seconds of history");
+            foreach (int range in new[] { 300, 3600, 86400, 30 })
+            {
+                await Press(_panels[5], $"Show {MeterRanges.Description(range)} of history");
+                if (_prefs.MeterSeconds != range) throw new Exception($"History cycle failed at {range}");
+            }
             if (_prefs.MeterSeconds != 30) throw new Exception("Graph range restore");
             await Press(_quickControls!, "Audio output");
             await Capture("audio-output");
@@ -342,9 +347,9 @@ internal sealed partial class MainWindow
             await Press(_bar, "Save layout");
             var staggered = _boxes;
             await Press(_bar, "Settings"); await Capture("settings");
-            await Press((Canvas)_options!.Children[5], "System info medium");
+            await Press((Canvas)_options!.Children[5], "System medium");
             if (Tiles[5].Manual) throw new Exception("Preset must clear manual size");
-            await Press((Canvas)_options!.Children[5], "Restore System info manual size");
+            await Press((Canvas)_options!.Children[5], "Restore System manual size");
             if (!_boxes.SequenceEqual(staggered)) throw new Exception("Undo lost manual dimensions");
             _prefs.Tiles[4].Enabled = false; Relayout(); HideSettings(); await Capture("five");
             _prefs.Tiles[4].Enabled = true; Relayout();
@@ -490,6 +495,56 @@ internal sealed partial class MainWindow
             Tiles[Layout.Azure].Enabled = true;
             Relayout(false); await Capture("azure-dark");
             CheckAzure("November bill");
+            await Press(_bar, "Settings");
+            await Press(_settings!, "System");
+            if (_page != SystemPage) throw new Exception("Missing System settings");
+            Task SystemChoice(int row, string name) => Press((Canvas)_options!.Children[row], name);
+            foreach (var seconds in MeterRanges.Seconds)
+            {
+                await SystemChoice(7, MeterRanges.Label(seconds));
+                if (_prefs.MeterSeconds != seconds) throw new Exception("System range");
+            }
+            await SystemChoice(7, "60 s");
+            await SystemChoice(5, "Network");
+            if (_prefs.Meters[2]) throw new Exception("Network toggle");
+            await SystemChoice(5, "Network");
+            await SystemChoice(0, "Show System, on");
+            if (_boxes.ContainsKey(5)) throw new Exception("System still enabled");
+            await SystemChoice(0, "Show System, off");
+            foreach (var (name, style) in new[] { ("Split flap", MeterStyle.SplitFlap), ("Tuning scale", MeterStyle.TuningScale),
+                         ("Ridgelines", MeterStyle.Ridgelines), ("Classic", MeterStyle.Classic), ("Tide", MeterStyle.Tide) })
+            {
+                await SystemChoice(2, name);
+                if (_prefs.MeterStyle != style) throw new Exception("System style " + style);
+            }
+            await Capture("system-settings", 420);
+            HideSettings();
+            if (_systemPreviews.Count != 0) throw new Exception("System preview leaked");
+            var normalSample = _metrics.Latest!;
+            foreach (var style in Enum.GetValues<MeterStyle>().Skip(1))
+            {
+                _prefs.MeterStyle = style;
+                MetersTile();
+                await Capture("system-" + style, 350);
+                if (_systemFace is not { Frames: > 0 }) throw new Exception("System view did not draw " + style);
+                CheckHeaders();
+                Sample(new(94, 98, 43.2, 1337, 300, "demo") { At = normalSample.At });
+                if (style == MeterStyle.Tide)
+                {
+                    var high = await Capture("system-tide-high", 840);
+                    var tideBox = _boxes[5];
+                    // Check the rendered interior above the CPU label. A 94% fill
+                    // must reach the upper 15%, even with the ripple and inset.
+                    int x = tideBox.X + 24 + (tideBox.Width - 68) / 6;
+                    int y = tideBox.Y + 66 + (int)((tideBox.Height - 75 - (tideBox.Height - 58) * .29) * .15);
+                    int pixel = (y * 1920 + x) * 4;
+                    if (high[pixel+1] - high[pixel+2] < 14)
+                        throw new Exception("High CPU load did not reach the top of Tide");
+                }
+                if (style == MeterStyle.SplitFlap) await Capture("system-flipping", 110);
+                _metrics.Add(normalSample);
+            }
+            _prefs.MeterStyle = MeterStyle.Classic; MetersTile();
             var originalEight = _prefs.Tiles;
             var originalHome = _home;
             _home = _home with { Lights = [.._home.Lights, new("lights/4", "Studio", true, 77, true)] };
@@ -601,6 +656,14 @@ internal sealed partial class MainWindow
                     throw new Exception("Meter visibility and layout");
             }
             _prefs.Meters = enabledMeters;
+            foreach (var style in Enum.GetValues<MeterStyle>().Skip(1))
+            {
+                _prefs.MeterStyle = style;
+                MetersTile();
+                await Capture("system-narrow-" + style, 230);
+                CheckHeaders();
+            }
+            _prefs.MeterStyle = MeterStyle.Classic;
             foreach (var tile in Tiles) tile.Preset(1);
             Relayout(false);
             await Press(_bar, "Dim HQ");
@@ -684,11 +747,18 @@ internal sealed partial class MainWindow
             await Capture("theme-dark");
             await Press((Canvas)_options!.Children[2], "Animations, on");
             if (Motion || Ui.Animations) throw new Exception("Turn off animations");
+            _prefs.MeterStyle = MeterStyle.Tide;
+            MetersTile();
+            Sample(normalSample with { Cpu = 96 });
+            if (_systemFace is not { Moving: false }) throw new Exception("Unexpected motion in Tide");
+            Sample(normalSample);
             await Press((Canvas)_options!.Children[2], "Animations, off");
             if (!Motion || !Ui.Animations) throw new Exception("Turn on animations");
             await Pick(ThemeMode.Light, ElementTheme.Light);
             await Capture("theme-light");
             await Pick(ThemeMode.Dark, ElementTheme.Dark);
+            _prefs.MeterStyle = MeterStyle.Classic;
+            MetersTile();
             _prefs.Save();
             HideSettings();
             await Press(_panels[0], "Listen");
@@ -699,6 +769,14 @@ internal sealed partial class MainWindow
             if (_boxes[5].X + _boxes[5].Width >= Canvas.GetLeft(_brightnessButton!) ||
                 _plots.Any(plot => plot == null || plot.Width < 125)) throw new Exception("Meters overlap dimmer");
             await Capture("live-dimmer");
+            foreach (var style in Enum.GetValues<MeterStyle>().Skip(1))
+            {
+                _prefs.MeterStyle = style;
+                MetersTile();
+                await Capture("system-strip-" + style, 300);
+                if (_systemFace is not { Frames: > 0 }) throw new Exception("Compact System did not draw " + style);
+            }
+            _prefs.MeterStyle = MeterStyle.Classic; MetersTile();
             _brightnessSlider!.Value = 10;
             if (Math.Abs(_shadeLayer.Opacity - .90) > .005) throw new Exception("Minimum HQ brightness");
             _brightnessSlider.Value = 100;
@@ -731,6 +809,9 @@ internal sealed partial class MainWindow
                 MoveCard(_boxes.Where(p => p.Value.Y == 84).MaxBy(p => p.Value.X).Key, new Point(90, 510));
             if (_boxes.Values.Count(b => b.Y == 84) != 3) throw new Exception("Unable to restore three top cards");
             await Press(_bar, "Save layout");
+            _prefs.MeterSeconds = 86400;
+            _prefs.MeterStyle = MeterStyle.Tide;
+            MetersTile();
             await Press(_bar, "Dim HQ");
             _brightnessSlider!.Value = 48;
             await Press(_bar, "Dim HQ");
