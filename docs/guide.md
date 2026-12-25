@@ -73,11 +73,23 @@ Start media in Spotify, a browser, Media Player or another player that publishes
 - For VLC without a Windows session, enable VLC’s Web interface with a password on localhost. Match the port and password in **Settings > Devices**. HQ contacts only `127.0.0.1` for this fallback. Keep the interface restricted to your PC.
 - The modern Windows Media Player uses Windows media sessions. Legacy `wmplayer.exe` needs an SMTC provider such as [WmpSmtcBridge](https://github.com/jayfunc/WmpSmtcBridge).
 
-### Weather and System info
+### Weather and System
 
 In **Settings > Weather**, search for a city or postal code and select the correct location and units. Tap anywhere in the lower forecast row to toggle the next four hours and the next four days. Weather and location data come from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). HQ rounds temperatures and groups forecasts into four slots.
 
-System info places CPU and GPU percentages on one timeline. The dashed VRAM line uses installed dedicated memory as 100%. On a 48 G GPU, 7.5 G fills 15.6% of the scale. Download and upload rates have a separate graph. Tap **30 s** or **60 s** to change the visible history. Sampling stays at once per second. The meters move to the top during captions. Choose visible meters under **Settings > Tiles**. Unavailable counters show N/A.
+In **Settings > System**, choose the meters you want to see and preview how they fit above live captions. One style applies to the card and the top bar.
+
+| Style | What to look for |
+| --- | --- |
+| Classic | CPU, GPU and a dashed VRAM trace share a timeline. Download and upload have a separate graph. This is the default. |
+| Tide | Each level fills from the bottom to the top. A notch marks a higher reading in the selected window. |
+| Ridgelines | Each resource has its own colored trace. The latest reading sits at the right edge. |
+| Split flap | Individual digits flip as readings change, with a small history line below each number. |
+| Tuning scale | CPU and GPU point to the same scale from opposite sides. Smaller marks show earlier highs. |
+
+Tap the time in the card header to cycle through **30 s**, **60 s**, **5 m**, **1 h** and **24 h**, or jump to a range in Settings. HQ samples once a second and keeps a rolling day in memory while it runs. The hour view uses 10-second averages and the day view uses four-minute averages. The latest reading stays live. Gaps show when the PC was asleep.
+
+VRAM uses installed dedicated memory as 100%. On a 48 G GPU, 7.5 G fills 15.6% of the scale. Unavailable counters show N/A.
 
 ### GitHub
 

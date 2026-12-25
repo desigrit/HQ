@@ -119,6 +119,8 @@ internal sealed partial class MainWindow : Window
             _systemUi.AnimationsEnabledChanged -= SystemMotionChanged;
             StopBranchFlow();
             StopPowerEdge();
+            _systemFace?.Dispose();
+            DisposeSystemPreviews();
             _closed = true; _tray.Dispose(); _clock.Stop(); _life.Cancel(); _speech.Dispose(); StopServices();
         };
         if (App.Testing) AppWindow.ResizeClient(new SizeInt32(1920, 720));
@@ -130,6 +132,7 @@ internal sealed partial class MainWindow : Window
         if (!_loaded || _closed) return;
         GitHubTile();
         UpdatePower();
+        _systemFace?.AllowMotion(SystemMotion);
     }
 
     // Some WinAppSDK versions expose IVectorView but no IIterable for this collection.
