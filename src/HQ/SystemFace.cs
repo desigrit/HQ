@@ -30,7 +30,7 @@ internal sealed partial class SystemFace : IDisposable
     string[] _values = ["N/A", "N/A", "N/A", "N/A", "N/A"], _old;
     string _rateUnit = "Mbps";
     readonly float[] _start = new float[3], _target = new float[3], _peak = new float[3];
-    float _progress = 1, _duration, _speed;
+    float _progress = 1, _duration, _speed, _wavePhase;
     double _lastPaint;
     public int Frames { get; private set; }
     public bool Moving => _moving;
@@ -73,7 +73,11 @@ internal sealed partial class SystemFace : IDisposable
 
     static double Load(Metrics sample, int k) => k switch
     {
-        0 => sample.Cpu, 1 => sample.Gpu, 2 => sample.MemoryLoad, 3 => sample.Down, _ => sample.Up
+        0 => sample.Cpu,
+        1 => sample.Gpu,
+        2 => sample.MemoryLoad,
+        3 => sample.Down,
+        _ => sample.Up
     };
 
     public static double NetworkScale(Metrics[] samples)
@@ -127,6 +131,7 @@ internal sealed partial class SystemFace : IDisposable
             _ => 0
         };
         bool move = animate && _motion && _duration > 0;
+        if (move) _wavePhase = (_wavePhase + _progress * .72f) % (2 * PI);
         _progress = move ? 0 : 1;
         _lastPaint = 0;
         if (move) _clock.Restart();
@@ -165,13 +170,15 @@ internal sealed partial class SystemFace : IDisposable
     void Draw(CanvasControl sender, CanvasDrawEventArgs args)
     {
         var ds = args.DrawingSession;
-        switch (_style)
-        {
-            case MeterStyle.Tide: Tide(ds); break;
-            case MeterStyle.Ridgelines: Ridgelines(ds); break;
-            case MeterStyle.SplitFlap: SplitFlap(ds); break;
-            case MeterStyle.TuningScale: TuningScale(ds); break;
-        }
+        if (_compute.Length == 0 && _style is MeterStyle.Tide or MeterStyle.TuningScale)
+            NetworkRidges(ds, 0, _h);
+        else switch (_style)
+            {
+                case MeterStyle.Tide: Tide(ds); break;
+                case MeterStyle.Ridgelines: Ridgelines(ds); break;
+                case MeterStyle.SplitFlap: SplitFlap(ds); break;
+                case MeterStyle.TuningScale: TuningScale(ds); break;
+            }
         Frames++;
     }
 
@@ -182,46 +189,48 @@ internal sealed partial class SystemFace : IDisposable
         {
             format = new()
             {
-                FontFamily = "Segoe UI", FontSize = size,
+                FontFamily = "Segoe UI",
+                FontSize = size,
                 FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
-                HorizontalAlignment = align, VerticalAlignment = CanvasVerticalAlignment.Center,
+                HorizontalAlignment = align,
+                VerticalAlignment = CanvasVerticalAlignment.Center,
                 WordWrapping = CanvasWordWrapping.NoWrap
             };
             _fonts.Add((size, align, strong), format);
         }
-        ds.DrawText(value, new Rect(x, y-size, width, 2*size), color, format);
+        ds.DrawText(value, new Rect(x, y - size, width, 2 * size), color, format);
     }
 
     void Arrow(CanvasDrawingSession ds, int k, float x, float y, float size)
     {
         float d = k == 3 ? size / 2 : -size / 2;
-        ds.DrawLine(x, y-d, x, y+d, _colors[k], 2);
-        ds.DrawLine(x-size*.35f, y+d*.3f, x, y+d, _colors[k], 2);
-        ds.DrawLine(x+size*.35f, y+d*.3f, x, y+d, _colors[k], 2);
+        ds.DrawLine(x, y - d, x, y + d, _colors[k], 2);
+        ds.DrawLine(x - size * .35f, y + d * .3f, x, y + d, _colors[k], 2);
+        ds.DrawLine(x + size * .35f, y + d * .3f, x, y + d, _colors[k], 2);
     }
 
     void Rate(CanvasDrawingSession ds, int k, float x, float y, float width, float size)
     {
-        Arrow(ds,k,x+size*.4f,y,size*.8f);
-        float offset = size+3;
-        float w = Min(width-offset, size * 4.95f);
-        float n = Min(size,w/4.9f);
-        float value = 2.84f * n;
-        Text(ds,_values[k],x+offset,y,value,n,_ink,Align.Right);
-        Text(ds,Unit(k),x+offset+value+5,y+n*.1f,w-value,n*.65f,_muted,Align.Left,false);
+        Arrow(ds, k, x + size * .4f, y, size * .8f);
+        float offset = size + 3;
+        float w = Min(width - offset, size * 4.4f);
+        float n = Min(size, w / 4.4f);
+        float value = 2.22f * n;
+        Text(ds, _values[k], x + offset, y, value, n, _ink, Align.Right);
+        Text(ds, Unit(k), x + offset + value + 5, y + n * .1f, w - value, n * .65f, _muted, Align.Left, false);
     }
 
     // Body layout is independent of the header, even at the minimum 345 x 244.
     float Margin => _w < 420 ? 18 : 24;
-    float Footer => !_network ? 0 : _compute.Length == 0 ? _h : Math.Clamp(_h*.29f,55,91);
+    float Footer => !_network ? 0 : _compute.Length == 0 ? _h : Math.Clamp(_h * .29f, 55, 91);
 
     void Rates(CanvasDrawingSession ds, float left, float y, float width, float height)
     {
-        float cell = width/2, n = Min(28, Min(cell/6.6f, height*.43f));
+        float cell = width / 2, n = Min(28, Min(cell / 6.6f, height * .43f));
         for (int k = 3; k <= 4; k++)
         {
-            float x = left + (k-3)*cell + Max(0, (cell - n*6.3f)*.44f);
-            Rate(ds,k,x,y+height/2,cell,n);
+            float x = left + (k - 3) * cell + Max(0, (cell - n * 5.5f) * .5f);
+            Rate(ds, k, x, y + height / 2, cell, n);
         }
     }
 

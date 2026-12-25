@@ -529,7 +529,18 @@ internal sealed partial class MainWindow
                 if (_systemFace is not { Frames: > 0 }) throw new Exception("System view did not draw " + style);
                 CheckHeaders();
                 Sample(new(94, 98, 43.2, 1337, 300, "demo") { At = normalSample.At });
-                if (style == MeterStyle.Tide) await Capture("system-tide-high", 840);
+                if (style == MeterStyle.Tide)
+                {
+                    var high = await Capture("system-tide-high", 840);
+                    var tideBox = _boxes[5];
+                    // Check the rendered interior above the CPU label. A 94% fill
+                    // must reach the upper 15%, even with the ripple and inset.
+                    int x = tideBox.X + 24 + (tideBox.Width - 68) / 6;
+                    int y = tideBox.Y + 66 + (int)((tideBox.Height - 75 - (tideBox.Height - 58) * .29) * .15);
+                    int pixel = (y * 1920 + x) * 4;
+                    if (high[pixel+1] - high[pixel+2] < 14)
+                        throw new Exception("High CPU load did not reach the top of Tide");
+                }
                 if (style == MeterStyle.SplitFlap) await Capture("system-flipping", 110);
                 _metrics.Add(normalSample);
             }
@@ -645,6 +656,14 @@ internal sealed partial class MainWindow
                     throw new Exception("Meter visibility and layout");
             }
             _prefs.Meters = enabledMeters;
+            foreach (var style in Enum.GetValues<MeterStyle>().Skip(1))
+            {
+                _prefs.MeterStyle = style;
+                MetersTile();
+                await Capture("system-narrow-" + style, 230);
+                CheckHeaders();
+            }
+            _prefs.MeterStyle = MeterStyle.Classic;
             foreach (var tile in Tiles) tile.Preset(1);
             Relayout(false);
             await Press(_bar, "Dim HQ");
@@ -728,11 +747,18 @@ internal sealed partial class MainWindow
             await Capture("theme-dark");
             await Press((Canvas)_options!.Children[2], "Animations, on");
             if (Motion || Ui.Animations) throw new Exception("Turn off animations");
+            _prefs.MeterStyle = MeterStyle.Tide;
+            MetersTile();
+            Sample(normalSample with { Cpu = 96 });
+            if (_systemFace is not { Moving: false }) throw new Exception("Unexpected motion in Tide");
+            Sample(normalSample);
             await Press((Canvas)_options!.Children[2], "Animations, off");
             if (!Motion || !Ui.Animations) throw new Exception("Turn on animations");
             await Pick(ThemeMode.Light, ElementTheme.Light);
             await Capture("theme-light");
             await Pick(ThemeMode.Dark, ElementTheme.Dark);
+            _prefs.MeterStyle = MeterStyle.Classic;
+            MetersTile();
             _prefs.Save();
             HideSettings();
             await Press(_panels[0], "Listen");
